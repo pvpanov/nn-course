@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+sources/
+lab/out/
+out/
+*.submissions.jsonl
+*.verdicts.json
