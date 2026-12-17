@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stateful Nets Session 3 · A unit with only the direct route (LRU, RG-LRU)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- learn study page, stateful-nets session 3 (module m04-lru-rglru). Built 2026-12-12 from the sources.
+     Sources: Orvieto et al., Resurrecting Recurrent Neural Networks for Long Sequences (arXiv:2303.06349), sections
+     3.1, 3.2.1, 3.4; De et al., Griffin (arXiv:2402.19427), section 2.4, section 4.2, appendix A.
+     Numbers: lab/m04_lru_numbers.py; figures: lab/make_m04_figures.py --inject.
+     Key: prep/2026-12-13.tutor-only.md. Nothing from session 2 is copied onto this page (f160). -->
+<style>
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1b2328; --muted: #5a6872; --line: #d8dfe3;
+  --accent: #0f6e78; --accent-soft: #e2f1f2;
+  --body: system-ui, sans-serif; --mono: Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
+.wrap { max-width: 68rem; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
+h3 { font-size: 1rem; }
+p, ol, ul { margin: 0; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: 0.9em; }
+.eyebrow { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.src { color: var(--muted); font-size: 0.9rem; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.q { border-left: 3px solid var(--accent); }
+.q .kind { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.part { display: flex; flex-direction: column; gap: 8px; }
+.later { display: flex; flex-direction: column; gap: 14px; }
+[hidden] { display: none !important; }
+/* a part that waits for an answer: laid out (so formulas and the comment rail are measured) but not shown, not
+   focusable and without height, until its data-hidden attribute is removed */
+[data-hidden] { visibility: hidden; height: 0; overflow: hidden; padding-block: 0; border-width: 0; }
+textarea { width: 100%; box-sizing: border-box; min-height: 5.5rem; resize: vertical; font: 15px/1.5 var(--body); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font: 600 0.95rem var(--body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+button.ghost { color: var(--accent); background: transparent; border: 1px solid var(--line); font-weight: 500; padding: 6px 12px; }
+.status { color: var(--muted); font-size: 0.9rem; }
+ul, ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 5px; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure > svg { display: block; max-width: 100%; height: auto; color: var(--fg); }
+figure svg text { font-family: var(--body); }
+figcaption { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.fig-axis { stroke: var(--fg); stroke-width: 1; fill: none; }
+.fig-grid { stroke: var(--line); stroke-width: 1; fill: none; }
+.fig-mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
+.fig-tick { fill: var(--muted); font-size: 11px; }
+.fig-val { fill: var(--fg); font-size: 12px; font-weight: 600; }
+.fig-lbl { fill: var(--fg); font-size: 12px; }
+.s-main { stroke: var(--fg); stroke-width: 2; fill: none; }
+.s-main-dot { fill: var(--fg); stroke: none; }
+.s-hl { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+.s-hl-dot { fill: var(--accent); stroke: none; }
+.s-ref { stroke: var(--muted); stroke-width: 1.8; stroke-dasharray: 7 4; fill: none; }
+.s-ref-dot { fill: var(--muted); stroke: none; }
+.s-thin { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 3; fill: none; }
+.disc-leak { fill: var(--accent); stroke: var(--accent); fill-opacity: 0.16; stroke-width: 1.5; }
+.fig-band { fill: var(--accent); fill-opacity: 0.14; stroke: none; }
+.fig-node { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5; }
+.flow { stroke: var(--fg); stroke-width: 1.5; fill: none; }
+.flow-hl { stroke: var(--accent); stroke-width: 3.2; fill: none; }
+.fig-head { fill: var(--fg); }
+.fig-head-hl { fill: var(--accent); }
+.tablewrap { overflow-x: auto; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.cmp td.nw { white-space: nowrap; }
+table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+/* wide column (owner, 2026-12-10, f152): the column uses the window; on a wide window the column and the
+   comment rail to its right are centred together, so notes still fit beside the text */
+@media (min-width: 1100px) {
+  .wrap { max-width: min(68rem, calc(100vw - 400px));
+    margin-left: max(0px, calc((100vw - min(68rem, 100vw - 400px) - 384px) / 2)); margin-right: auto; }
+}
+figure svg, figure img, figure canvas { max-width: min(100%, 46rem); }
+.point { margin: 0; font-size: 0.86rem; color: var(--muted); }
+</style>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" defer></script>
+</head>
+<body>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <span class="eyebrow">Stateful nets · session 3 · about 45 min · two reviews, seven boxes</span>
+    <h1>A recurrent unit with only the direct route: how far back it remembers, and how large its state gets</h1>
+    <p class="src">Sources: Orvieto et al., <em>Resurrecting Recurrent Neural Networks for Long Sequences</em> (<a href="https://arxiv.org/abs/2303.06349">arXiv 2303.06349</a>), sections 3.1, 3.2.1 and 3.4; De et al., <em>Griffin: Mixing Gated Linear Recurrences with Local Attention for Efficient Language Models</em> (<a href="https://arxiv.org/abs/2402.19427">arXiv 2402.19427</a>), section 2.4 and appendix A. Where each line comes from is in the fine print at the end of each part.</p>
+    <p>Write each answer in its box and press <strong>Submit to tutor</strong> (or <strong>Hint</strong> if stuck). Verdicts and hints appear under the box. To ask about anything, select the text and press <strong>Comment</strong>, or use the Comment button beside a block.</p>
+  </header>
+
+  <section id="briefing">
+    <span class="eyebrow">What this page is for</span>
+    <div class="box">
+      <p>A memory unit in a model of a noisy series raises two questions before any training: how far back does it remember (how much of an old input is left after \(k\) steps), and how large does its state get. The second decides what the next layer sees. For last session's cell, neither can be read off the parameters.</p>
+      <p><strong>At the end you can do this:</strong> for a unit of the family built here, given what its input looks like (noise, or a level that persists) and what its gate does, you say how far back it remembers and what scale its state settles at. The last box is such a case for the scale, one that neither paper works for this unit.</p>
+    </div>
+  </section>
+
+  <section id="where">
+    <span class="eyebrow">Where we are</span>
+    <div class="box">
+      <p>Session 2 ended with two results, one about the gated unit and one about the cell. The two reviews below ask for them, cold.</p>
+      <p>Then three short parts (about 28 min): six blocks, each followed by a one-line check. Then the exit box (about 8 min).</p>
+    </div>
+  </section>
+
+  <section id="reviews">
+    <span class="eyebrow">Reviews · cold, before reading on</span>
+    <div class="box q">
+      <span class="kind">Review r038 · recall</span>
+      <p>A scalar unit updates \(h_t = u_t\, h_{t-1} + (1 - u_t)\, c_t\) with \(h_0 = 0\), where at each step \(u_t \in [0, 1]\) and \(c_t \in [-1, 1]\). Can \(h_t\) ever reach 3? Give the argument, and say whether a single step can raise \(h\) by 1.</p>
+      <textarea data-q="r038" id="r038" aria-label="Answer to review r038"></textarea>
+    </div>
+    <div class="box q">
+      <span class="kind">Review r039 · recall</span>
+      <p>In an LSTM cell (long short-term memory cell) the derivative of the cell state \(s_t\) with respect to \(s_{t-40}\) is a sum over routes through the network. What sets the direct route apart from the others, and what is its value?</p>
+      <textarea data-q="r039" id="r039" aria-label="Answer to review r039"></textarea>
+    </div>
+    <p class="src" id="lesson-wait">The three parts start from the answer to r039, so they appear when r039 is submitted. <button type="button" class="ghost" id="lesson-show">Show them anyway</button></p>
+  </section>
+
+  <div class="later" id="lesson" data-hidden="until review r039 is submitted">
+
+  <section id="part-1">
+    <span class="eyebrow">Part 1 · about 8 min</span>
+    <h2>Can a recurrent unit keep only the direct route?</h2>
+    <div class="box" data-explain="P1a">
+      <h3>Why strip the cell down</h3>
+      <ul>
+        <li>Last session's cell: the derivative of the state 40 steps back is a sum over routes.</li>
+        <li>One route can be read off, the direct one (your answer to r039).</li>
+        <li>Every other route leaves the cell state at least once, and picks up weight matrices and gate slopes where it does.</li>
+        <li>For such products the eigenvalues do not settle the size over a finite number of steps. Session 2's example: \(W = \begin{pmatrix} 0.9 &amp; 100 \\ 0 &amp; 0.9 \end{pmatrix}\) has both eigenvalues 0.9, and \(\lVert W^5 \rVert_2 \approx 328\).</li>
+        <li>Wanted: a unit whose \(k\)-step derivative can be read off its parameters.</li>
+      </ul>
+      <h3>Two changes (the Linear Recurrent Unit, LRU)</h3>
+      <ul>
+        <li>Start: the plain recurrent layer, \(h_t = \tanh(W h_{t-1} + U x_t)\).</li>
+        <li>Change 1: no nonlinearity on the state, \(h_t = W h_{t-1} + U x_t\). The nonlinearity moves to the feed-forward block (multilayer perceptron, MLP) that follows the layer.</li>
+        <li>Change 2: the recurrent matrix is diagonal, \(A := \mathrm{diag}(a_1, \dots, a_n)\), and \(h_t = A\, h_{t-1} + U x_t\).</li>
+        <li>The paper's \(a_j\) are complex with \(\lvert a_j \rvert &lt; 1\). This page takes the special case of real \(a_j \in (0, 1)\), as the second paper does (fine print).</li>
+      </ul>
+    </div>
+
+    <div class="box q">
+      <span class="kind">Quick check A1</span>
+      <div class="part"><p class="point">Point: what change 1 buys on its own, and what it leaves open.</p>
+        <p>Write \(\partial h_t / \partial h_{t-k}\) for the layer with change 1 only, and say whether its size is then settled by the eigenvalues of \(W\). One line.</p>
+        <p class="src">Given: with change 1 only, \(h_t = W h_{t-1} + U x_t\) and \(W\) is a full real \(n \times n\) matrix; size means the 2-norm, the largest singular value; the example matrix in the block above may be used.</p>
+        <textarea data-q="A1" id="a1" aria-label="Answer to quick check A1"></textarea></div>
+    </div>
+
+    <div class="box" data-explain="P1b">
+      <h3>Why look at one unit</h3>
+      <ul>
+        <li>With a diagonal \(A\) the layer is \(n\) scalar recurrences of one form, each with its own \(a_j\): unit \(j\) keeps the fraction \(a_j\) of its state and adds its input. Reading one reads them all.</li>
+      </ul>
+      <h3>One unit</h3>
+      <ul>
+        <li>State \(h_t\). Keep fraction \(a \in (0, 1)\) (last session's \(\alpha\)). From here on \(x_t\) is one number: the unit's own input, its entry of \(U x_t\).
+          \[ h_t = a\, h_{t-1} + x_t \]</li>
+        <li>Unrolled, starting from state 0 (inputs before the start count as 0):
+          \[ h_t = \sum_{k \ge 0} a^k\, x_{t-k} \]</li>
+        <li>The input from \(k\) steps back has weight \(a^k\), whatever the inputs in between were.</li>
+        <li>At \(k = 40\): \(a = 0.9\) gives \(0.9^{40} \approx 0.015\), and \(a = 0.99\) gives \(0.99^{40} \approx 0.67\).</li>
+      </ul>
+    </div>
+
+    <div class="box q">
+      <span class="kind">Quick check A2</span>
+      <div class="part"><p class="point">Point: what the eigenvalues of the recurrent matrix tell you about a \(k\)-step derivative once the matrix is diagonal.</p>
+        <p>Give \(\lVert A^k \rVert_2\) for the diagonal matrix \(A = \mathrm{diag}(a_1, \dots, a_n)\) in terms of its entries. Then one line: why can last session's blow-up not happen here?</p>
+        <p class="src">Given: every \(a_j \in (0, 1)\); \(\lVert \cdot \rVert_2\) is the largest singular value; last session's \(W = \begin{pmatrix} 0.9 &amp; 100 \\ 0 &amp; 0.9 \end{pmatrix}\) has both eigenvalues 0.9 and \(\lVert W^5 \rVert_2 \approx 328\).</p>
+        <textarea data-q="A2" id="a2" aria-label="Answer to quick check A2"></textarea></div>
+    </div>
+
+    <div class="box">
+      <h3>Fine print for Part 1 (not needed for the questions)</h3>
+      <ul class="src">
+        <li>Where this is in the paper: Orvieto et al., section 3.1 (dropping the nonlinearity raised test accuracy on most of their long-range benchmark tasks; the nonlinearity sits in the block after the layer) and section 3.2.1 (the unrolled sum is their equation 4; powers of the recurrent matrix are, the paper notes there, where vanishing and exploding gradients come from). The paper writes \(x_k\) for the state and \(u_k\) for the input, \(A\), \(B\) for this page's \(W\), \(U\), and \(\lambda_j\) for \(a_j\).</li>
+        <li>The paper's own motivation for change 1 is that accuracy result. It calls the result surprising: a single tanh or sigmoid recurrent layer is Turing complete and a linear one is not. Its answer is depth: a nonlinear block is applied at every position after each recurrent layer, and linear recurrent layers interleaved with such blocks can approximate highly nonlinear systems (its appendix E.1).</li>
+        <li>Complex entries: up to an arbitrarily small perturbation every real matrix can be written \(W = P \Lambda P^{-1}\) with \(\Lambda\) diagonal and complex, so a complex diagonal layer with \(P^{-1} U\) as input matrix is the full linear layer in changed coordinates: its state is \(P^{-1} h_t\), the readout absorbs \(P\), and the output takes the real part (section 3.2.1). The state cannot explode if \(\lvert \lambda_j \rvert &lt; 1\) for every \(j\). A real \(a_j \in (0, 1)\) gives a response that decays without changing sign; a complex pair also gives a damped oscillation.</li>
+        <li>The price of the diagonal: units of one layer do not feed each other. Mixing happens in \(U\), in the MLP after the layer, and across layers.</li>
+        <li>Keeping \(a_j\) inside \((0, 1)\) during training: the paper learns \(\nu\) and sets \(\lvert \lambda \rvert = \exp(-\exp(\nu))\) (section 3.3); Griffin sets \(a = \sigma(\Lambda)\) with \(\Lambda\) learned.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="part-2">
+    <span class="eyebrow">Part 2 · about 10 min</span>
+    <h2>How much of each input should the unit take in?</h2>
+    <div class="box" data-explain="P2a">
+      <h3>Why this needs an answer</h3>
+      <ul>
+        <li>In hand: \(h_t = \sum_{k \ge 0} a^k x_{t-k}\). A unit with long memory adds up many past inputs.</li>
+        <li>So the size of its state depends on \(a\), and the next layer sees units on different scales.</li>
+        <li>In the paper, with keep fractions near 1 the training loss blew up at initialisation (its section 3.4, Figure 5).</li>
+      </ul>
+      <h3>How large, for a noise input</h3>
+      <ul>
+        <li>Input: white noise. \(x_t\) has mean 0 and variance 1, and \(E[x_t x_s] = 0\) for \(t \ne s\) (uncorrelated across time).</li>
+        <li>Variances of uncorrelated terms add. Once the start has faded (many steps in):
+          \[ \mathrm{Var}(h_t) = \sum_{k \ge 0} a^{2k} = \frac{1}{1 - a^2} \]</li>
+      </ul>
+      <div class="tablewrap">
+        <table class="cmp">
+          <thead><tr><th>Keep fraction \(a\)</th><th>Long-run \(\mathrm{Var}(h_t) = 1/(1 - a^2)\)</th><th>Standard deviation of \(h_t\)</th></tr></thead>
+          <tbody>
+            <tr><td>0.9</td><td>5.26</td><td>2.29</td></tr>
+            <tr><td>0.99</td><td>50.3</td><td>7.09</td></tr>
+            <tr><td>0.999</td><td>500</td><td>22.4</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li>Wanted: an input weight \(b\), depending on \(a\), for which the long-run variance of the state is 1 at every \(a\):
+          \[ h_t = a\, h_{t-1} + b\, x_t \]</li>
+      </ul>
+    </div>
+
+    <div class="box q">
+      <span class="kind">Quick check A3</span>
+      <div class="part"><p class="point">Point: derive the paper's input weight yourself (one line of algebra, in symbols): what the weight has to do as memory gets longer if the state's scale is to stay fixed.</p>
+        <p>Give the positive input weight \(b\), as a function of \(a\), for which the long-run variance of the state is 1 under the input below. One line of derivation.</p>
+        <p class="src">Given: \(h_t = a\, h_{t-1} + b\, x_t\) with \(0 &lt; a &lt; 1\); \(x_t\) is white noise (mean 0, variance 1, \(E[x_t x_s] = 0\) for \(t \ne s\)); with \(b = 1\) the long-run variance of the state (many steps in) is \(1/(1 - a^2)\).</p>
+        <textarea data-q="A3" id="a3" aria-label="Answer to quick check A3"></textarea></div>
+    </div>
+
+    <p class="src" id="after-a3-wait">The next block opens with the answer to A3. It appears when A3 is submitted. <button type="button" class="ghost" id="after-a3-show">Show it anyway</button></p>
+
+    <div class="later" id="after-a3" data-hidden="until quick check A3 is submitted">
+    <div class="box" data-explain="P2b">
+      <h3>Why read on</h3>
+      <ul>
+        <li>The weight fixes the scale, at a price, and under one assumption. Both matter for a noisy series with a slow level in it.</li>
+      </ul>
+      <h3>The paper's weight</h3>
+      <ul>
+        <li>\(\gamma := \sqrt{1 - a^2}\) (the paper starts \(\gamma\) at this value and then trains it; fine print), and the unit becomes
+          \[ h_t = a\, h_{t-1} + \sqrt{1 - a^2}\; x_t \]</li>
+        <li>Under white noise, in the long run: \(\mathrm{Var}(h_t) = \gamma^2 / (1 - a^2) = 1\) for every \(a\).</li>
+      </ul>
+      <h3>What the weight costs</h3>
+      <ul>
+        <li>\(a = 0.9\): \(\gamma = 0.436\). \(a = 0.99\): \(\gamma = 0.141\). \(a = 0.999\): \(\gamma = 0.045\).</li>
+        <li>A unit with long memory takes in little of each input, and keeps it long.</li>
+      </ul>
+<!--FIG:weights-->
+<figure>
+<svg viewBox="0 0 680 244" role="img" aria-label="Weight on the input k steps back for two normalised units. The unit with a = 0.9 starts at 0.436 and is at 0.006 after 40 steps; the unit with a = 0.99 starts at 0.141 and is still at 0.094 after 40 steps. The curves cross near k = 12.">
+  <line x1="64.0" y1="200.0" x2="650.0" y2="200.0" class="fig-axis"/>
+  <line x1="64.0" y1="22.0" x2="64.0" y2="200.0" class="fig-axis"/>
+  <line x1="64.0" y1="200.0" x2="64.0" y2="204.0" class="fig-axis"/>
+  <text x="64.0" y="217.0" class="fig-tick" text-anchor="middle">0</text>
+  <line x1="161.7" y1="200.0" x2="161.7" y2="204.0" class="fig-axis"/>
+  <text x="161.7" y="217.0" class="fig-tick" text-anchor="middle">20</text>
+  <line x1="259.3" y1="200.0" x2="259.3" y2="204.0" class="fig-axis"/>
+  <text x="259.3" y="217.0" class="fig-tick" text-anchor="middle">40</text>
+  <line x1="357.0" y1="200.0" x2="357.0" y2="204.0" class="fig-axis"/>
+  <text x="357.0" y="217.0" class="fig-tick" text-anchor="middle">60</text>
+  <line x1="454.7" y1="200.0" x2="454.7" y2="204.0" class="fig-axis"/>
+  <text x="454.7" y="217.0" class="fig-tick" text-anchor="middle">80</text>
+  <line x1="552.3" y1="200.0" x2="552.3" y2="204.0" class="fig-axis"/>
+  <text x="552.3" y="217.0" class="fig-tick" text-anchor="middle">100</text>
+  <line x1="650.0" y1="200.0" x2="650.0" y2="204.0" class="fig-axis"/>
+  <text x="650.0" y="217.0" class="fig-tick" text-anchor="middle">120</text>
+  <line x1="64.0" y1="200.0" x2="650.0" y2="200.0" class="fig-grid"/>
+  <text x="56.0" y="204.0" class="fig-tick" text-anchor="end">0</text>
+  <line x1="64.0" y1="164.4" x2="650.0" y2="164.4" class="fig-grid"/>
+  <text x="56.0" y="168.4" class="fig-tick" text-anchor="end">0.1</text>
+  <line x1="64.0" y1="128.8" x2="650.0" y2="128.8" class="fig-grid"/>
+  <text x="56.0" y="132.8" class="fig-tick" text-anchor="end">0.2</text>
+  <line x1="64.0" y1="93.2" x2="650.0" y2="93.2" class="fig-grid"/>
+  <text x="56.0" y="97.2" class="fig-tick" text-anchor="end">0.3</text>
+  <line x1="64.0" y1="57.6" x2="650.0" y2="57.6" class="fig-grid"/>
+  <text x="56.0" y="61.6" class="fig-tick" text-anchor="end">0.4</text>
+  <line x1="64.0" y1="22.0" x2="650.0" y2="22.0" class="fig-grid"/>
+  <text x="56.0" y="26.0" class="fig-tick" text-anchor="end">0.5</text>
+  <text x="357.0" y="236.0" class="fig-lbl" text-anchor="middle">k: how many steps back the input lies</text>
+  <text x="64.0" y="14.0" class="fig-lbl">weight on that input, γ·aᵏ</text>
+  <polyline points="64.0,44.8 66.4,52.8 68.9,60.3 71.3,67.5 73.8,74.3 76.2,80.8 78.7,86.9 81.1,92.7 83.5,98.2 86.0,103.4 88.4,108.4 90.9,113.1 93.3,117.5 95.7,121.8 98.2,125.8 100.6,129.6 103.1,133.2 105.5,136.6 107.9,139.9 110.4,143.0 112.8,145.9 115.3,148.7 117.7,151.3 120.2,153.8 122.6,156.2 125.0,158.4 127.5,160.6 129.9,162.6 132.4,164.5 134.8,166.3 137.2,168.1 139.7,169.7 142.1,171.2 144.6,172.7 147.0,174.1 149.5,175.4 151.9,176.7 154.3,177.9 156.8,179.0 159.2,180.1 161.7,181.1 164.1,182.1 166.6,183.0 169.0,183.9 171.4,184.7 173.9,185.5 176.3,186.2 178.8,187.0 181.2,187.6 183.6,188.3 186.1,188.9 188.5,189.4 191.0,190.0 193.4,190.5 195.8,191.0 198.3,191.4 200.7,191.9 203.2,192.3 205.6,192.7 208.1,193.1 210.5,193.4 212.9,193.8 215.4,194.1 217.8,194.4 220.3,194.7 222.7,194.9 225.2,195.2 227.6,195.5 230.0,195.7 232.5,195.9 234.9,196.1 237.4,196.3 239.8,196.5 242.2,196.7 244.7,196.9 247.1,197.0 249.6,197.2 252.0,197.3 254.5,197.5 256.9,197.6 259.3,197.7 261.8,197.8 264.2,197.9 266.7,198.0 269.1,198.1 271.5,198.2 274.0,198.3 276.4,198.4 278.9,198.5 281.3,198.6 283.8,198.6 286.2,198.7 288.6,198.8 291.1,198.8 293.5,198.9 296.0,199.0 298.4,199.0 300.8,199.1 303.3,199.1 305.7,199.2 308.2,199.2 310.6,199.2 313.0,199.3 315.5,199.3 317.9,199.4 320.4,199.4 322.8,199.4 325.3,199.4 327.7,199.5 330.1,199.5 332.6,199.5 335.0,199.6 337.5,199.6 339.9,199.6 342.3,199.6 344.8,199.6 347.2,199.7 349.7,199.7 352.1,199.7 354.6,199.7 357.0,199.7 359.4,199.7 361.9,199.7 364.3,199.8 366.8,199.8 369.2,199.8 371.7,199.8 374.1,199.8 376.5,199.8 379.0,199.8 381.4,199.8 383.9,199.8 386.3,199.9 388.7,199.9 391.2,199.9 393.6,199.9 396.1,199.9 398.5,199.9 400.9,199.9 403.4,199.9 405.8,199.9 408.3,199.9 410.7,199.9 413.2,199.9 415.6,199.9 418.0,199.9 420.5,199.9 422.9,199.9 425.4,199.9 427.8,199.9 430.2,199.9 432.7,199.9 435.1,199.9 437.6,200.0 440.0,200.0 442.5,200.0 444.9,200.0 447.3,200.0 449.8,200.0 452.2,200.0 454.7,200.0 457.1,200.0 459.6,200.0 462.0,200.0 464.4,200.0 466.9,200.0 469.3,200.0 471.8,200.0 474.2,200.0 476.6,200.0 479.1,200.0 481.5,200.0 484.0,200.0 486.4,200.0 488.8,200.0 491.3,200.0 493.7,200.0 496.2,200.0 498.6,200.0 501.1,200.0 503.5,200.0 505.9,200.0 508.4,200.0 510.8,200.0 513.3,200.0 515.7,200.0 518.2,200.0 520.6,200.0 523.0,200.0 525.5,200.0 527.9,200.0 530.4,200.0 532.8,200.0 535.2,200.0 537.7,200.0 540.1,200.0 542.6,200.0 545.0,200.0 547.5,200.0 549.9,200.0 552.3,200.0 554.8,200.0 557.2,200.0 559.7,200.0 562.1,200.0 564.5,200.0 567.0,200.0 569.4,200.0 571.9,200.0 574.3,200.0 576.8,200.0 579.2,200.0 581.6,200.0 584.1,200.0 586.5,200.0 589.0,200.0 591.4,200.0 593.8,200.0 596.3,200.0 598.7,200.0 601.2,200.0 603.6,200.0 606.1,200.0 608.5,200.0 610.9,200.0 613.4,200.0 615.8,200.0 618.3,200.0 620.7,200.0 623.1,200.0 625.6,200.0 628.0,200.0 630.5,200.0 632.9,200.0 635.4,200.0 637.8,200.0 640.2,200.0 642.7,200.0 645.1,200.0 647.6,200.0 650.0,200.0" class="s-main"/>
+  <polyline points="64.0,149.8 66.4,150.0 68.9,150.3 71.3,150.5 73.8,150.8 76.2,151.0 78.7,151.3 81.1,151.5 83.5,151.8 86.0,152.0 88.4,152.2 90.9,152.5 93.3,152.7 95.7,153.0 98.2,153.2 100.6,153.4 103.1,153.7 105.5,153.9 107.9,154.1 110.4,154.4 112.8,154.6 115.3,154.8 117.7,155.0 120.2,155.3 122.6,155.5 125.0,155.7 127.5,155.9 129.9,156.2 132.4,156.4 134.8,156.6 137.2,156.8 139.7,157.0 142.1,157.2 144.6,157.5 147.0,157.7 149.5,157.9 151.9,158.1 154.3,158.3 156.8,158.5 159.2,158.7 161.7,158.9 164.1,159.1 166.6,159.3 169.0,159.5 171.4,159.7 173.9,159.9 176.3,160.1 178.8,160.3 181.2,160.5 183.6,160.7 186.1,160.9 188.5,161.1 191.0,161.3 193.4,161.5 195.8,161.7 198.3,161.9 200.7,162.1 203.2,162.3 205.6,162.5 208.1,162.7 210.5,162.9 212.9,163.0 215.4,163.2 217.8,163.4 220.3,163.6 222.7,163.8 225.2,164.0 227.6,164.1 230.0,164.3 232.5,164.5 234.9,164.7 237.4,164.8 239.8,165.0 242.2,165.2 244.7,165.4 247.1,165.5 249.6,165.7 252.0,165.9 254.5,166.1 256.9,166.2 259.3,166.4 261.8,166.6 264.2,166.7 266.7,166.9 269.1,167.1 271.5,167.2 274.0,167.4 276.4,167.6 278.9,167.7 281.3,167.9 283.8,168.1 286.2,168.2 288.6,168.4 291.1,168.5 293.5,168.7 296.0,168.8 298.4,169.0 300.8,169.2 303.3,169.3 305.7,169.5 308.2,169.6 310.6,169.8 313.0,169.9 315.5,170.1 317.9,170.2 320.4,170.4 322.8,170.5 325.3,170.7 327.7,170.8 330.1,171.0 332.6,171.1 335.0,171.3 337.5,171.4 339.9,171.5 342.3,171.7 344.8,171.8 347.2,172.0 349.7,172.1 352.1,172.2 354.6,172.4 357.0,172.5 359.4,172.7 361.9,172.8 364.3,172.9 366.8,173.1 369.2,173.2 371.7,173.3 374.1,173.5 376.5,173.6 379.0,173.7 381.4,173.9 383.9,174.0 386.3,174.1 388.7,174.3 391.2,174.4 393.6,174.5 396.1,174.6 398.5,174.8 400.9,174.9 403.4,175.0 405.8,175.1 408.3,175.3 410.7,175.4 413.2,175.5 415.6,175.6 418.0,175.8 420.5,175.9 422.9,176.0 425.4,176.1 427.8,176.2 430.2,176.4 432.7,176.5 435.1,176.6 437.6,176.7 440.0,176.8 442.5,177.0 444.9,177.1 447.3,177.2 449.8,177.3 452.2,177.4 454.7,177.5 457.1,177.6 459.6,177.8 462.0,177.9 464.4,178.0 466.9,178.1 469.3,178.2 471.8,178.3 474.2,178.4 476.6,178.5 479.1,178.6 481.5,178.7 484.0,178.8 486.4,178.9 488.8,179.1 491.3,179.2 493.7,179.3 496.2,179.4 498.6,179.5 501.1,179.6 503.5,179.7 505.9,179.8 508.4,179.9 510.8,180.0 513.3,180.1 515.7,180.2 518.2,180.3 520.6,180.4 523.0,180.5 525.5,180.6 527.9,180.7 530.4,180.8 532.8,180.9 535.2,181.0 537.7,181.1 540.1,181.2 542.6,181.2 545.0,181.3 547.5,181.4 549.9,181.5 552.3,181.6 554.8,181.7 557.2,181.8 559.7,181.9 562.1,182.0 564.5,182.1 567.0,182.2 569.4,182.3 571.9,182.3 574.3,182.4 576.8,182.5 579.2,182.6 581.6,182.7 584.1,182.8 586.5,182.9 589.0,183.0 591.4,183.0 593.8,183.1 596.3,183.2 598.7,183.3 601.2,183.4 603.6,183.5 606.1,183.5 608.5,183.6 610.9,183.7 613.4,183.8 615.8,183.9 618.3,184.0 620.7,184.0 623.1,184.1 625.6,184.2 628.0,184.3 630.5,184.3 632.9,184.4 635.4,184.5 637.8,184.6 640.2,184.7 642.7,184.7 645.1,184.8 647.6,184.9 650.0,185.0" class="s-hl"/>
+  <circle cx="64.0" cy="44.8" r="3.6" class="s-main-dot"/>
+  <circle cx="64.0" cy="149.8" r="3.6" class="s-hl-dot"/>
+  <circle cx="259.3" cy="197.7" r="3.6" class="s-main-dot"/>
+  <circle cx="259.3" cy="166.4" r="3.6" class="s-hl-dot"/>
+  <line x1="121.8" y1="200.0" x2="121.8" y2="123.5" class="fig-mark"/>
+  <text x="73.0" y="48.8" class="fig-val">a = 0.9: starts at γ = 0.436</text>
+  <text x="317.9" y="158.2" class="fig-val">a = 0.99: starts at γ = 0.141, still 0.094 at k = 40</text>
+  <text x="265.3" y="189.7" class="fig-lbl">a = 0.9 at k = 40: 0.006</text>
+  <text x="127.8" y="132.8" class="fig-tick">the curves cross at k ≈ 12</text>
+</svg>
+<figcaption>Weight \(\gamma\, a^k\) on the input \(k\) steps back, with \(\gamma = \sqrt{1 - a^2}\). Plain line: \(a = 0.9\). Coloured line: \(a = 0.99\). For both units the squared weights sum to 1.</figcaption>
+</figure>
+<!--ENDFIG:weights-->
+      <h3>What the weight assumed</h3>
+      <ul>
+        <li>One step of the derivation did the work: variances add. That step used \(E[x_t x_s] = 0\) for \(t \ne s\).</li>
+        <li>The paper says so itself: the weight is derived for a random input, and kept because it worked in practice (its footnote 8).</li>
+      </ul>
+    </div>
+
+    <div class="box q">
+      <span class="kind">Quick check A4</span>
+      <div class="part"><p class="point">Point: what kind of input series the variance calculation does not cover.</p>
+        <p>Which of the two inputs below breaks the step "variances add" that the weight \(\sqrt{1 - a^2}\) rests on: (a), (b), both or neither? One line of reason.</p>
+        <p class="src">(a) \(x_t\) = today's standardized return, taken as independent from day to day. (b) \(x_t\) = the standardized moving average of the last 20 of those returns, recomputed every day. Given: the derivation used \(E[x_t x_s] = 0\) for \(t \ne s\).</p>
+        <textarea data-q="A4" id="a4" aria-label="Answer to quick check A4"></textarea></div>
+    </div>
+    </div>
+
+    <div class="box">
+      <h3>Fine print for Part 2 (not needed for the questions)</h3>
+      <ul class="src">
+        <li>Where this is in the paper: Orvieto et al., section 3.4, "Normalization". Its Proposition 3.3 states the blow-up for complex keep fractions drawn from a ring; the one-dimensional white-noise calculation is its equation 6, and the modified recurrence its equation 7.</li>
+        <li>In the paper \(\gamma\) is a trained parameter, one per unit, stored as \(\log \gamma\) and only initialised at \(\log \sqrt{1 - \lvert \lambda \rvert^2}\): as \(\lvert \lambda \rvert\) approaches 1 the weight itself approaches 0, which makes it hard to adapt by gradient descent. Recomputing it from \(\lambda\) at every training step worked similarly (its footnote 9). The paper reports that the normalisation consistently helped on tasks that need keep fractions near 1 (sCIFAR, Pathfinder). Griffin's unit, in Part 3, computes the weight from the keep fraction at every step.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="part-3">
+    <span class="eyebrow">Part 3 · about 10 min</span>
+    <h2>Can the keep fraction change from step to step and still leave one route?</h2>
+    <div class="box" data-explain="P3a">
+      <h3>Why a fixed keep fraction is not enough</h3>
+      <ul>
+        <li>A fixed \(a\) forgets by the clock: the same fraction at every step, whether the step carried news or noise.</li>
+        <li>Suppose most steps carry noise and a few carry news. Wanted: hold the state through the first kind, and update on the second.</li>
+        <li>Last session's forget gate did that, but it read the state \(h_{t-1}\). A gate that reads the state adds routes to the derivative, the kind Part 1 removed.</li>
+        <li>Requirement: a keep fraction set at each step from the input alone.</li>
+      </ul>
+      <h3>The gated unit (Real-Gated Linear Recurrent Unit, RG-LRU)</h3>
+      <ul>
+        <li>Recurrence gate: \(r_t := \sigma(w_a x_t + b_a) \in (0, 1)\), with \(\sigma\) the logistic function and \(w_a\), \(b_a\) a learned weight and bias. It reads \(x_t\) only.</li>
+        <li>Keep fraction of step \(t\): \(a_t := a^{c\, r_t}\), with \(a \in (0, 1)\) learned and \(c = 8\) a fixed constant (the paper's choice; it is not derived).</li>
+        <li>The unit, with Part 2's weight and \(a_t\) in place of \(a\):
+          \[ h_t = a_t\, h_{t-1} + \sqrt{1 - a_t^2}\; x_t \]</li>
+        <li>The paper also multiplies \(x_t\) by an input gate \(i_t = \sigma(w_x x_t + b_x)\), with its own learned weight and bias. This page sets \(i_t = 1\).</li>
+      </ul>
+    </div>
+
+    <div class="box q">
+      <span class="kind">Quick check A5</span>
+      <div class="part"><p class="point">Point: what a closed and a fully open gate mean for the state, in this unit.</p>
+        <p>What does the unit do with its state and with the input when the gate is at its closed limit, \(r_t \to 0\)? And at its open limit, \(r_t \to 1\)? One line each.</p>
+        <p class="src">Given: \(a_t = a^{c\, r_t}\) with \(0 &lt; a &lt; 1\) and \(c &gt; 0\); \(h_t = a_t\, h_{t-1} + \sqrt{1 - a_t^2}\; x_t\); the gate's range is \((0, 1)\), so both are limits: evaluate the two formulas at \(r_t = 0\) and at \(r_t = 1\).</p>
+        <textarea data-q="A5" id="a5" aria-label="Answer to quick check A5"></textarea></div>
+    </div>
+
+    <p class="src" id="after-a5-wait">The next block opens with the answer to A5. It appears when A5 is submitted. <button type="button" class="ghost" id="after-a5-show">Show it anyway</button></p>
+
+    <div class="later" id="after-a5" data-hidden="until quick check A5 is submitted">
+    <div class="box" data-explain="P3b">
+      <h3>Why look at the ends</h3>
+      <ul>
+        <li>They say what the gate can do at one step: hold everything, or act as the unit of Part 2. Every other gate value gives a keep fraction and an input weight between these two.</li>
+      </ul>
+      <h3>The two ends, and between</h3>
+      <ul>
+        <li>\(r_t = 0\): \(a_t = 1\) and the input weight is \(\sqrt{1 - 1} = 0\). Then \(h_t = h_{t-1}\): the state is held and the step ignored.</li>
+        <li>\(r_t = 1\): \(a_t = a^c\). This is the unit of Part 2 with keep fraction \(a^c\). The paper starts training with \(a^c\) between 0.9 and 0.999.</li>
+        <li>Between, for \(a^c = 0.9\): at \(r_t = 0.5\), \(a_t = 0.949\) and the input weight is 0.316; at \(r_t = 0.1\), \(a_t = 0.990\) and the input weight is 0.144.</li>
+      </ul>
+<!--FIG:gate-->
+<figure>
+<svg viewBox="0 0 680 244" role="img" aria-label="Against the gate value r from 0 to 1, for a to the c equal to 0.9: the keep fraction falls from 1 at r = 0 to 0.990 at r = 0.1, 0.949 at r = 0.5 and 0.9 at r = 1; the input weight rises from 0 at r = 0 to 0.144 at r = 0.1, 0.316 at r = 0.5 and 0.436 at r = 1.">
+  <line x1="64.0" y1="200.0" x2="650.0" y2="200.0" class="fig-axis"/>
+  <line x1="64.0" y1="22.0" x2="64.0" y2="200.0" class="fig-axis"/>
+  <line x1="64.0" y1="200.0" x2="64.0" y2="204.0" class="fig-axis"/>
+  <text x="64.0" y="217.0" class="fig-tick" text-anchor="middle">0</text>
+  <line x1="122.6" y1="200.0" x2="122.6" y2="204.0" class="fig-axis"/>
+  <text x="122.6" y="217.0" class="fig-tick" text-anchor="middle">0.1</text>
+  <line x1="210.5" y1="200.0" x2="210.5" y2="204.0" class="fig-axis"/>
+  <text x="210.5" y="217.0" class="fig-tick" text-anchor="middle">0.25</text>
+  <line x1="357.0" y1="200.0" x2="357.0" y2="204.0" class="fig-axis"/>
+  <text x="357.0" y="217.0" class="fig-tick" text-anchor="middle">0.5</text>
+  <line x1="503.5" y1="200.0" x2="503.5" y2="204.0" class="fig-axis"/>
+  <text x="503.5" y="217.0" class="fig-tick" text-anchor="middle">0.75</text>
+  <line x1="650.0" y1="200.0" x2="650.0" y2="204.0" class="fig-axis"/>
+  <text x="650.0" y="217.0" class="fig-tick" text-anchor="middle">1</text>
+  <line x1="64.0" y1="200.0" x2="650.0" y2="200.0" class="fig-grid"/>
+  <text x="56.0" y="204.0" class="fig-tick" text-anchor="end">0</text>
+  <line x1="64.0" y1="155.5" x2="650.0" y2="155.5" class="fig-grid"/>
+  <text x="56.0" y="159.5" class="fig-tick" text-anchor="end">0.25</text>
+  <line x1="64.0" y1="111.0" x2="650.0" y2="111.0" class="fig-grid"/>
+  <text x="56.0" y="115.0" class="fig-tick" text-anchor="end">0.5</text>
+  <line x1="64.0" y1="66.5" x2="650.0" y2="66.5" class="fig-grid"/>
+  <text x="56.0" y="70.5" class="fig-tick" text-anchor="end">0.75</text>
+  <line x1="64.0" y1="22.0" x2="650.0" y2="22.0" class="fig-grid"/>
+  <text x="56.0" y="26.0" class="fig-tick" text-anchor="end">1</text>
+  <text x="357.0" y="236.0" class="fig-lbl" text-anchor="middle">gate value r (0: closed, 1: fully open)</text>
+  <text x="64.0" y="14.0" class="fig-lbl">per step</text>
+  <polyline points="64.0,22.0 65.5,22.0 66.9,22.1 68.4,22.1 69.9,22.2 71.3,22.2 72.8,22.3 74.3,22.3 75.7,22.4 77.2,22.4 78.7,22.5 80.1,22.5 81.6,22.6 83.0,22.6 84.5,22.7 86.0,22.7 87.4,22.7 88.9,22.8 90.4,22.8 91.8,22.9 93.3,22.9 94.8,23.0 96.2,23.0 97.7,23.1 99.2,23.1 100.6,23.2 102.1,23.2 103.6,23.3 105.0,23.3 106.5,23.4 107.9,23.4 109.4,23.4 110.9,23.5 112.3,23.5 113.8,23.6 115.3,23.6 116.7,23.7 118.2,23.7 119.7,23.8 121.1,23.8 122.6,23.9 124.1,23.9 125.5,24.0 127.0,24.0 128.5,24.1 129.9,24.1 131.4,24.1 132.9,24.2 134.3,24.2 135.8,24.3 137.2,24.3 138.7,24.4 140.2,24.4 141.6,24.5 143.1,24.5 144.6,24.6 146.0,24.6 147.5,24.7 149.0,24.7 150.4,24.7 151.9,24.8 153.4,24.8 154.8,24.9 156.3,24.9 157.8,25.0 159.2,25.0 160.7,25.1 162.2,25.1 163.6,25.2 165.1,25.2 166.6,25.3 168.0,25.3 169.5,25.3 170.9,25.4 172.4,25.4 173.9,25.5 175.3,25.5 176.8,25.6 178.3,25.6 179.7,25.7 181.2,25.7 182.7,25.8 184.1,25.8 185.6,25.8 187.1,25.9 188.5,25.9 190.0,26.0 191.5,26.0 192.9,26.1 194.4,26.1 195.8,26.2 197.3,26.2 198.8,26.3 200.2,26.3 201.7,26.4 203.2,26.4 204.6,26.4 206.1,26.5 207.6,26.5 209.0,26.6 210.5,26.6 212.0,26.7 213.4,26.7 214.9,26.8 216.4,26.8 217.8,26.9 219.3,26.9 220.8,26.9 222.2,27.0 223.7,27.0 225.2,27.1 226.6,27.1 228.1,27.2 229.5,27.2 231.0,27.3 232.5,27.3 233.9,27.4 235.4,27.4 236.9,27.4 238.3,27.5 239.8,27.5 241.3,27.6 242.7,27.6 244.2,27.7 245.7,27.7 247.1,27.8 248.6,27.8 250.1,27.9 251.5,27.9 253.0,27.9 254.5,28.0 255.9,28.0 257.4,28.1 258.8,28.1 260.3,28.2 261.8,28.2 263.2,28.3 264.7,28.3 266.2,28.4 267.6,28.4 269.1,28.4 270.6,28.5 272.0,28.5 273.5,28.6 275.0,28.6 276.4,28.7 277.9,28.7 279.4,28.8 280.8,28.8 282.3,28.9 283.8,28.9 285.2,28.9 286.7,29.0 288.1,29.0 289.6,29.1 291.1,29.1 292.5,29.2 294.0,29.2 295.5,29.3 296.9,29.3 298.4,29.3 299.9,29.4 301.3,29.4 302.8,29.5 304.3,29.5 305.7,29.6 307.2,29.6 308.7,29.7 310.1,29.7 311.6,29.7 313.0,29.8 314.5,29.8 316.0,29.9 317.4,29.9 318.9,30.0 320.4,30.0 321.8,30.1 323.3,30.1 324.8,30.2 326.2,30.2 327.7,30.2 329.2,30.3 330.6,30.3 332.1,30.4 333.6,30.4 335.0,30.5 336.5,30.5 338.0,30.6 339.4,30.6 340.9,30.6 342.3,30.7 343.8,30.7 345.3,30.8 346.7,30.8 348.2,30.9 349.7,30.9 351.1,31.0 352.6,31.0 354.1,31.0 355.5,31.1 357.0,31.1 358.5,31.2 359.9,31.2 361.4,31.3 362.9,31.3 364.3,31.4 365.8,31.4 367.3,31.4 368.7,31.5 370.2,31.5 371.7,31.6 373.1,31.6 374.6,31.7 376.0,31.7 377.5,31.8 379.0,31.8 380.4,31.8 381.9,31.9 383.4,31.9 384.8,32.0 386.3,32.0 387.8,32.1 389.2,32.1 390.7,32.2 392.2,32.2 393.6,32.2 395.1,32.3 396.6,32.3 398.0,32.4 399.5,32.4 400.9,32.5 402.4,32.5 403.9,32.6 405.3,32.6 406.8,32.6 408.3,32.7 409.7,32.7 411.2,32.8 412.7,32.8 414.1,32.9 415.6,32.9 417.1,32.9 418.5,33.0 420.0,33.0 421.5,33.1 422.9,33.1 424.4,33.2 425.9,33.2 427.3,33.3 428.8,33.3 430.2,33.3 431.7,33.4 433.2,33.4 434.6,33.5 436.1,33.5 437.6,33.6 439.0,33.6 440.5,33.7 442.0,33.7 443.4,33.7 444.9,33.8 446.4,33.8 447.8,33.9 449.3,33.9 450.8,34.0 452.2,34.0 453.7,34.0 455.2,34.1 456.6,34.1 458.1,34.2 459.6,34.2 461.0,34.3 462.5,34.3 463.9,34.4 465.4,34.4 466.9,34.4 468.3,34.5 469.8,34.5 471.3,34.6 472.7,34.6 474.2,34.7 475.7,34.7 477.1,34.7 478.6,34.8 480.1,34.8 481.5,34.9 483.0,34.9 484.5,35.0 485.9,35.0 487.4,35.0 488.8,35.1 490.3,35.1 491.8,35.2 493.2,35.2 494.7,35.3 496.2,35.3 497.6,35.4 499.1,35.4 500.6,35.4 502.0,35.5 503.5,35.5 505.0,35.6 506.4,35.6 507.9,35.7 509.4,35.7 510.8,35.7 512.3,35.8 513.8,35.8 515.2,35.9 516.7,35.9 518.2,36.0 519.6,36.0 521.1,36.0 522.5,36.1 524.0,36.1 525.5,36.2 526.9,36.2 528.4,36.3 529.9,36.3 531.3,36.3 532.8,36.4 534.3,36.4 535.7,36.5 537.2,36.5 538.7,36.6 540.1,36.6 541.6,36.6 543.1,36.7 544.5,36.7 546.0,36.8 547.5,36.8 548.9,36.9 550.4,36.9 551.8,36.9 553.3,37.0 554.8,37.0 556.2,37.1 557.7,37.1 559.2,37.2 560.6,37.2 562.1,37.2 563.6,37.3 565.0,37.3 566.5,37.4 568.0,37.4 569.4,37.5 570.9,37.5 572.4,37.5 573.8,37.6 575.3,37.6 576.8,37.7 578.2,37.7 579.7,37.8 581.1,37.8 582.6,37.8 584.1,37.9 585.5,37.9 587.0,38.0 588.5,38.0 589.9,38.1 591.4,38.1 592.9,38.1 594.3,38.2 595.8,38.2 597.3,38.3 598.7,38.3 600.2,38.4 601.7,38.4 603.1,38.4 604.6,38.5 606.1,38.5 607.5,38.6 609.0,38.6 610.4,38.7 611.9,38.7 613.4,38.7 614.8,38.8 616.3,38.8 617.8,38.9 619.2,38.9 620.7,39.0 622.2,39.0 623.6,39.0 625.1,39.1 626.6,39.1 628.0,39.2 629.5,39.2 631.0,39.3 632.4,39.3 633.9,39.3 635.4,39.4 636.8,39.4 638.3,39.5 639.7,39.5 641.2,39.5 642.7,39.6 644.1,39.6 645.6,39.7 647.1,39.7 648.5,39.8 650.0,39.8" class="s-hl"/>
+  <polyline points="64.0,200.0 65.5,195.9 66.9,194.2 68.4,192.9 69.9,191.8 71.3,190.9 72.8,190.0 74.3,189.2 75.7,188.5 77.2,187.8 78.7,187.1 80.1,186.5 81.6,185.9 83.0,185.3 84.5,184.7 86.0,184.2 87.4,183.7 88.9,183.2 90.4,182.7 91.8,182.2 93.3,181.8 94.8,181.3 96.2,180.9 97.7,180.5 99.2,180.0 100.6,179.6 102.1,179.2 103.6,178.8 105.0,178.5 106.5,178.1 107.9,177.7 109.4,177.3 110.9,177.0 112.3,176.6 113.8,176.3 115.3,175.9 116.7,175.6 118.2,175.3 119.7,174.9 121.1,174.6 122.6,174.3 124.1,174.0 125.5,173.7 127.0,173.4 128.5,173.1 129.9,172.8 131.4,172.5 132.9,172.2 134.3,171.9 135.8,171.6 137.2,171.3 138.7,171.0 140.2,170.7 141.6,170.5 143.1,170.2 144.6,169.9 146.0,169.7 147.5,169.4 149.0,169.1 150.4,168.9 151.9,168.6 153.4,168.3 154.8,168.1 156.3,167.8 157.8,167.6 159.2,167.3 160.7,167.1 162.2,166.9 163.6,166.6 165.1,166.4 166.6,166.1 168.0,165.9 169.5,165.7 170.9,165.4 172.4,165.2 173.9,165.0 175.3,164.7 176.8,164.5 178.3,164.3 179.7,164.1 181.2,163.8 182.7,163.6 184.1,163.4 185.6,163.2 187.1,163.0 188.5,162.8 190.0,162.5 191.5,162.3 192.9,162.1 194.4,161.9 195.8,161.7 197.3,161.5 198.8,161.3 200.2,161.1 201.7,160.9 203.2,160.7 204.6,160.5 206.1,160.3 207.6,160.1 209.0,159.9 210.5,159.7 212.0,159.5 213.4,159.3 214.9,159.1 216.4,158.9 217.8,158.7 219.3,158.5 220.8,158.3 222.2,158.1 223.7,158.0 225.2,157.8 226.6,157.6 228.1,157.4 229.5,157.2 231.0,157.0 232.5,156.8 233.9,156.7 235.4,156.5 236.9,156.3 238.3,156.1 239.8,155.9 241.3,155.8 242.7,155.6 244.2,155.4 245.7,155.2 247.1,155.1 248.6,154.9 250.1,154.7 251.5,154.5 253.0,154.4 254.5,154.2 255.9,154.0 257.4,153.9 258.8,153.7 260.3,153.5 261.8,153.4 263.2,153.2 264.7,153.0 266.2,152.9 267.6,152.7 269.1,152.5 270.6,152.4 272.0,152.2 273.5,152.1 275.0,151.9 276.4,151.7 277.9,151.6 279.4,151.4 280.8,151.3 282.3,151.1 283.8,150.9 285.2,150.8 286.7,150.6 288.1,150.5 289.6,150.3 291.1,150.2 292.5,150.0 294.0,149.8 295.5,149.7 296.9,149.5 298.4,149.4 299.9,149.2 301.3,149.1 302.8,148.9 304.3,148.8 305.7,148.6 307.2,148.5 308.7,148.3 310.1,148.2 311.6,148.0 313.0,147.9 314.5,147.8 316.0,147.6 317.4,147.5 318.9,147.3 320.4,147.2 321.8,147.0 323.3,146.9 324.8,146.7 326.2,146.6 327.7,146.5 329.2,146.3 330.6,146.2 332.1,146.0 333.6,145.9 335.0,145.8 336.5,145.6 338.0,145.5 339.4,145.3 340.9,145.2 342.3,145.1 343.8,144.9 345.3,144.8 346.7,144.7 348.2,144.5 349.7,144.4 351.1,144.2 352.6,144.1 354.1,144.0 355.5,143.8 357.0,143.7 358.5,143.6 359.9,143.4 361.4,143.3 362.9,143.2 364.3,143.0 365.8,142.9 367.3,142.8 368.7,142.7 370.2,142.5 371.7,142.4 373.1,142.3 374.6,142.1 376.0,142.0 377.5,141.9 379.0,141.8 380.4,141.6 381.9,141.5 383.4,141.4 384.8,141.2 386.3,141.1 387.8,141.0 389.2,140.9 390.7,140.7 392.2,140.6 393.6,140.5 395.1,140.4 396.6,140.2 398.0,140.1 399.5,140.0 400.9,139.9 402.4,139.7 403.9,139.6 405.3,139.5 406.8,139.4 408.3,139.3 409.7,139.1 411.2,139.0 412.7,138.9 414.1,138.8 415.6,138.7 417.1,138.5 418.5,138.4 420.0,138.3 421.5,138.2 422.9,138.1 424.4,137.9 425.9,137.8 427.3,137.7 428.8,137.6 430.2,137.5 431.7,137.4 433.2,137.2 434.6,137.1 436.1,137.0 437.6,136.9 439.0,136.8 440.5,136.7 442.0,136.5 443.4,136.4 444.9,136.3 446.4,136.2 447.8,136.1 449.3,136.0 450.8,135.9 452.2,135.7 453.7,135.6 455.2,135.5 456.6,135.4 458.1,135.3 459.6,135.2 461.0,135.1 462.5,135.0 463.9,134.9 465.4,134.7 466.9,134.6 468.3,134.5 469.8,134.4 471.3,134.3 472.7,134.2 474.2,134.1 475.7,134.0 477.1,133.9 478.6,133.8 480.1,133.6 481.5,133.5 483.0,133.4 484.5,133.3 485.9,133.2 487.4,133.1 488.8,133.0 490.3,132.9 491.8,132.8 493.2,132.7 494.7,132.6 496.2,132.5 497.6,132.4 499.1,132.3 500.6,132.2 502.0,132.0 503.5,131.9 505.0,131.8 506.4,131.7 507.9,131.6 509.4,131.5 510.8,131.4 512.3,131.3 513.8,131.2 515.2,131.1 516.7,131.0 518.2,130.9 519.6,130.8 521.1,130.7 522.5,130.6 524.0,130.5 525.5,130.4 526.9,130.3 528.4,130.2 529.9,130.1 531.3,130.0 532.8,129.9 534.3,129.8 535.7,129.7 537.2,129.6 538.7,129.5 540.1,129.4 541.6,129.3 543.1,129.2 544.5,129.1 546.0,129.0 547.5,128.9 548.9,128.8 550.4,128.7 551.8,128.6 553.3,128.5 554.8,128.4 556.2,128.3 557.7,128.2 559.2,128.1 560.6,128.0 562.1,127.9 563.6,127.8 565.0,127.7 566.5,127.6 568.0,127.5 569.4,127.4 570.9,127.3 572.4,127.2 573.8,127.1 575.3,127.1 576.8,127.0 578.2,126.9 579.7,126.8 581.1,126.7 582.6,126.6 584.1,126.5 585.5,126.4 587.0,126.3 588.5,126.2 589.9,126.1 591.4,126.0 592.9,125.9 594.3,125.8 595.8,125.7 597.3,125.6 598.7,125.6 600.2,125.5 601.7,125.4 603.1,125.3 604.6,125.2 606.1,125.1 607.5,125.0 609.0,124.9 610.4,124.8 611.9,124.7 613.4,124.6 614.8,124.5 616.3,124.5 617.8,124.4 619.2,124.3 620.7,124.2 622.2,124.1 623.6,124.0 625.1,123.9 626.6,123.8 628.0,123.7 629.5,123.6 631.0,123.6 632.4,123.5 633.9,123.4 635.4,123.3 636.8,123.2 638.3,123.1 639.7,123.0 641.2,122.9 642.7,122.8 644.1,122.8 645.6,122.7 647.1,122.6 648.5,122.5 650.0,122.4" class="s-main"/>
+  <circle cx="122.6" cy="23.9" r="3.6" class="s-hl-dot"/>
+  <circle cx="122.6" cy="174.3" r="3.6" class="s-main-dot"/>
+  <circle cx="357.0" cy="31.1" r="3.6" class="s-hl-dot"/>
+  <circle cx="357.0" cy="143.7" r="3.6" class="s-main-dot"/>
+  <circle cx="650.0" cy="39.8" r="3.6" class="s-hl-dot"/>
+  <circle cx="650.0" cy="122.4" r="3.6" class="s-main-dot"/>
+  <circle cx="64.0" cy="22.0" r="3.6" class="s-hl-dot"/>
+  <circle cx="64.0" cy="200.0" r="3.6" class="s-main-dot"/>
+  <text x="392.2" y="22.2" class="fig-val">keep fraction aₜ = 0.9ʳ</text>
+  <text x="392.2" y="160.6" class="fig-val">input weight √(1 − aₜ²)</text>
+  <text x="129.6" y="39.9" class="fig-lbl">0.990</text>
+  <text x="129.6" y="189.3" class="fig-lbl">0.144</text>
+  <text x="357.0" y="47.1" class="fig-lbl" text-anchor="middle">0.949</text>
+  <text x="357.0" y="134.7" class="fig-lbl" text-anchor="middle">0.316</text>
+  <text x="643.0" y="55.8" class="fig-lbl" text-anchor="end">0.9</text>
+  <text x="643.0" y="113.4" class="fig-lbl" text-anchor="end">0.436</text>
+</svg>
+<figcaption>One step of the gated unit as a function of the gate value \(r\), for \(a^c = 0.9\). Coloured line: the keep fraction \(a_t = 0.9^{r}\). Plain line: the input weight \(\sqrt{1 - a_t^2}\). At \(r = 0\) the state is held and the input ignored; at \(r = 1\) the unit is the one of Part 2 with \(a = 0.9\).</figcaption>
+</figure>
+<!--ENDFIG:gate-->
+      <h3>Still one route</h3>
+      <ul>
+        <li>The gate does not read the state, so \(\partial h_t / \partial h_{t-1} = a_t\) and nothing else.</li>
+        <li>Over several steps the factors multiply: the fraction of \(h_0\) left in \(h_k\) is \(a_1 a_2 \cdots a_k\).</li>
+      </ul>
+    </div>
+
+    <div class="box q">
+      <span class="kind">Quick check A6</span>
+      <div class="part"><p class="point">Point: what, in this unit, plays the part that the number of steps plays in a unit with a fixed keep fraction.</p>
+        <p>Give the necessary and sufficient condition on the gate values \(r_1, \dots, r_{40}\) for at least 90% of \(h_0\) to be still in \(h_{40}\), in simplest form: a bound on one quantity, with no powers left in it. One line of derivation.</p>
+        <p class="src">Given: \(a_t = a^{c\, r_t}\) with \(a^c = 0.9\) (the keep fraction when the gate is fully open, \(r_t = 1\)); each \(r_t\) may be any value in \([0, 1]\); the fraction of \(h_0\) left in \(h_{40}\) is the product \(a_1 a_2 \cdots a_{40}\).</p>
+        <textarea data-q="A6" id="a6" aria-label="Answer to quick check A6"></textarea></div>
+    </div>
+    </div>
+
+    <div class="box">
+      <h3>Fine print for Part 3 (not needed for the questions)</h3>
+      <ul class="src">
+        <li>Where this is in the paper: De et al. (Griffin), section 2.4, equations 1 to 4, and appendix A. There all operations are element-wise on vectors: the full update is \(h_t = a_t \odot h_{t-1} + \sqrt{1 - a_t^2} \odot (i_t \odot x_t)\) with output \(y_t = h_t\), and the input gate \(i_t\), like the LSTM's, filters or scales down \(x_t\). In the paper \(W_a\) and \(W_x\) are matrices: a unit's gates read the whole input vector of the layer, where this page writes one weight on the unit's own input. \(a = \sigma(\Lambda)\) with \(\Lambda\) learned, which keeps the recurrence stable; \(a^c\) is initialised uniformly between 0.9 and 0.999; \(a_t\) is computed in log space for numerical stability. Complex keep fractions were dropped because they did not help language modelling in practice.</li>
+        <li>The paper's reading of the recurrence gate's role: it lets the model reach what the paper calls super-exponential memory (its phrase, used without a definition), by reducing the influence of uninformative inputs. It describes the gate as approximately interpolating between the LRU update and the previous state. Unlike the gate of a gated recurrent unit, it cannot empty the state in one step: \(a_t \ge a^c &gt; 0\) (appendix A).</li>
+        <li>The paper's own reason for gates that do not read the state is efficient computation: every \(a_t\) and every weighted input is known before any state is computed, so steps can be combined in any grouping (an associative scan). Griffin reports that on its hardware a plain linear scan was nevertheless faster (section 4.2).</li>
+        <li>The sigmoid never reaches 0 or 1 exactly; the two ends above are limits.</li>
+        <li>With \(a_t\) depending on \(x_t\), the variance argument of Part 2 is no longer a proof for this unit. The paper reuses the formula of the weight; it does not rederive the guarantee.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="exit">
+    <span class="eyebrow">Exit · about 8 min</span>
+    <h2>A level that persists, and a gate held at one value</h2>
+    <div class="box q">
+      <span class="kind">Exit X1</span>
+      <div class="part"><p class="point">Point: what the unit's state does on an input that persists, the case the variance argument of Part 2 leaves out, and what the gate does to it.</p>
+        <p>Give the level \(h\) settles at, as a function of \(m\) and \(a_t\). Then say whether closing the gate further (a smaller \(r\)) lowers or raises that level, with one line of reason.</p>
+        <p class="src">Given: the gated unit \(h_t = a_t\, h_{t-1} + \sqrt{1 - a_t^2}\; x_t\) with \(a_t = a^{c\, r}\), \(0 &lt; a &lt; 1\) and \(c &gt; 0\); the gate is held at one value, \(r_t = r\) with \(0 &lt; r \le 1\), so \(a_t\) is the same at every step; the input is a level that persists, \(x_t = m &gt; 0\) at every step (a standardized feature stuck \(m\) above its mean, such as a volatility level in a long regime); the level \(h\) settles at is its limit over many steps.</p>
+        <textarea data-q="X1" id="x1" aria-label="Answer to the exit question"></textarea></div>
+    </div>
+
+    <p class="src" id="after-x1-wait">The measured scales, which contain the answer to X1, appear when X1 is submitted. <button type="button" class="ghost" id="after-x1-show">Show them anyway</button></p>
+
+    <div class="box" id="after-x1" data-hidden="until the exit box is submitted">
+      <h3>What a measurement shows</h3>
+      <ul>
+        <li>The unit of Part 2, \(h_t = a\, h_{t-1} + \sqrt{1 - a^2}\; x_t\), run on three kinds of input for three keep fractions.</li>
+      </ul>
+<!--FIG:scales-->
+<figure>
+<svg viewBox="0 0 680 244" role="img" aria-label="Measured scale of the state of the normalised unit for keep fractions 0.9, 0.99 and 0.999. White-noise input: standard deviation 1.00, 1.00, 0.99. Unit-variance first-order autoregressive input with autocorrelation 0.95 to the power k at lag k: 3.56, 5.69, 6.10. Constant input 1: level 4.36, 14.11, 44.71.">
+  <line x1="64.0" y1="200.0" x2="650.0" y2="200.0" class="fig-axis"/>
+  <line x1="64.0" y1="22.0" x2="64.0" y2="200.0" class="fig-axis"/>
+  <line x1="130.2" y1="200.0" x2="130.2" y2="204.0" class="fig-axis"/>
+  <text x="130.2" y="217.0" class="fig-tick" text-anchor="middle">a = 0.9</text>
+  <line x1="319.2" y1="200.0" x2="319.2" y2="204.0" class="fig-axis"/>
+  <text x="319.2" y="217.0" class="fig-tick" text-anchor="middle">a = 0.99</text>
+  <line x1="508.2" y1="200.0" x2="508.2" y2="204.0" class="fig-axis"/>
+  <text x="508.2" y="217.0" class="fig-tick" text-anchor="middle">a = 0.999</text>
+  <line x1="64.0" y1="200.0" x2="650.0" y2="200.0" class="fig-grid"/>
+  <text x="56.0" y="204.0" class="fig-tick" text-anchor="end">0.5</text>
+  <line x1="64.0" y1="174.6" x2="650.0" y2="174.6" class="fig-grid"/>
+  <text x="56.0" y="178.6" class="fig-tick" text-anchor="end">1</text>
+  <line x1="64.0" y1="149.1" x2="650.0" y2="149.1" class="fig-grid"/>
+  <text x="56.0" y="153.1" class="fig-tick" text-anchor="end">2</text>
+  <line x1="64.0" y1="123.7" x2="650.0" y2="123.7" class="fig-grid"/>
+  <text x="56.0" y="127.7" class="fig-tick" text-anchor="end">4</text>
+  <line x1="64.0" y1="98.3" x2="650.0" y2="98.3" class="fig-grid"/>
+  <text x="56.0" y="102.3" class="fig-tick" text-anchor="end">8</text>
+  <line x1="64.0" y1="72.9" x2="650.0" y2="72.9" class="fig-grid"/>
+  <text x="56.0" y="76.9" class="fig-tick" text-anchor="end">16</text>
+  <line x1="64.0" y1="47.4" x2="650.0" y2="47.4" class="fig-grid"/>
+  <text x="56.0" y="51.4" class="fig-tick" text-anchor="end">32</text>
+  <line x1="64.0" y1="22.0" x2="650.0" y2="22.0" class="fig-grid"/>
+  <text x="56.0" y="26.0" class="fig-tick" text-anchor="end">64</text>
+  <text x="357.0" y="236.0" class="fig-lbl" text-anchor="middle">keep fraction a of the unit</text>
+  <text x="64.0" y="14.0" class="fig-lbl">scale of the state (logarithmic axis)</text>
+  <polyline points="130.2,174.6 319.2,174.6 508.2,174.9" class="s-ref"/>
+  <circle cx="130.2" cy="174.6" r="3.6" class="s-ref-dot"/>
+  <text x="130.2" y="190.6" class="fig-lbl" text-anchor="middle">1.00</text>
+  <circle cx="319.2" cy="174.6" r="3.6" class="s-ref-dot"/>
+  <text x="319.2" y="190.6" class="fig-lbl" text-anchor="middle">1.00</text>
+  <circle cx="508.2" cy="174.9" r="3.6" class="s-ref-dot"/>
+  <text x="508.2" y="190.9" class="fig-lbl" text-anchor="middle">0.99</text>
+  <text x="520.2" y="178.9" class="fig-val">white noise</text>
+  <polyline points="130.2,128.0 319.2,110.8 508.2,108.2" class="s-main"/>
+  <circle cx="130.2" cy="128.0" r="3.6" class="s-main-dot"/>
+  <text x="130.2" y="144.0" class="fig-lbl" text-anchor="middle">3.56</text>
+  <circle cx="319.2" cy="110.8" r="3.6" class="s-main-dot"/>
+  <text x="319.2" y="101.8" class="fig-lbl" text-anchor="middle">5.69</text>
+  <circle cx="508.2" cy="108.2" r="3.6" class="s-main-dot"/>
+  <text x="508.2" y="99.2" class="fig-lbl" text-anchor="middle">6.10</text>
+  <text x="520.2" y="112.2" class="fig-val">autoregressive, 0.95ᵏ at lag k</text>
+  <polyline points="130.2,120.6 319.2,77.5 508.2,35.2" class="s-hl"/>
+  <circle cx="130.2" cy="120.6" r="3.6" class="s-hl-dot"/>
+  <text x="130.2" y="111.6" class="fig-lbl" text-anchor="middle">4.36</text>
+  <circle cx="319.2" cy="77.5" r="3.6" class="s-hl-dot"/>
+  <text x="319.2" y="68.5" class="fig-lbl" text-anchor="middle">14.11</text>
+  <circle cx="508.2" cy="35.2" r="3.6" class="s-hl-dot"/>
+  <text x="508.2" y="26.2" class="fig-lbl" text-anchor="middle">44.71</text>
+  <text x="520.2" y="39.2" class="fig-val">constant 1</text>
+</svg>
+<figcaption>Measured on 4,000,000 steps of \(h_t = a\, h_{t-1} + \sqrt{1 - a^2}\; x_t\). Dashed: white noise (standard deviation of \(h\)). Plain line: a unit-variance first-order autoregressive input, autocorrelation \(0.95^k\) at lag \(k\) (standard deviation). Coloured line: the constant input 1 (the level \(h\) settles at). The vertical axis is logarithmic.</figcaption>
+</figure>
+<!--ENDFIG:scales-->
+      <ul>
+        <li>White noise: measured standard deviation 1.00, 1.00 and 0.99; derived, 1 at every \(a\).</li>
+        <li>A constant input 1: the state settles at \(\sqrt{(1 + a)/(1 - a)}\), which is 4.36, 14.11 and 44.71.</li>
+        <li>A unit-variance first-order autoregressive input (autocorrelation \(0.95^k\) at lag \(k\)): in between. The closed form \(\sqrt{(1 + 0.95\,a)/(1 - 0.95\,a)}\) gives 3.58, 5.71 and 6.18.</li>
+        <li>Why: a persistent input adds up in amplitude, \(\gamma (1 + a + a^2 + \dots) = \gamma / (1 - a)\). For white noise only the squares add, \(\gamma^2 (1 + a^2 + a^4 + \dots) = 1\).</li>
+        <li>The running average of session 2 is the other choice of weight, \(b = 1 - a\). It holds the level of a constant input at \(m\) and shrinks white noise to variance \((1 - a)/(1 + a)\), which is 0.005 at \(a = 0.99\).</li>
+        <li>The two weights differ by the factor \(\sqrt{(1 + a)/(1 - a)}\) on every input, once the start has faded. At one fixed \(a\) the ratio of signal to noise in the state is therefore the same; what differs is the scale the next layer sees.</li>
+        <li>Griffin starts training with \(a^c\) between 0.9 and 0.999. On an input whose level persists, with the recurrence gate fully open and the input gate at 1, that is a spread of gains from 4.4 to 44.7 across the units of one layer.</li>
+      </ul>
+      <h3>Fine print</h3>
+      <ul class="src">
+        <li>Orvieto et al. state their blow-up result (Proposition 3.3) for constant input as well as white noise. That is for complex keep fractions with phases spread evenly around the circle: the squared gain of a constant in the unit without the input weight, \(1/\lvert 1 - \lambda \rvert^2\), averaged over the phase of \(\lambda\), equals \(1/(1 - \lvert \lambda \rvert^2)\), the white-noise value. A real positive keep fraction has phase 0, where \(1/\lvert 1 - \lambda \rvert^2\) is largest. Griffin's unit is real, and neither paper works its settled level.</li>
+        <li>Whether this matters in a trained model is not settled by this page: \(a\), the gates and the layers after the unit are all trained, and normalisation layers rescale. The claim here is about the unit at a given \(a_t\).</li>
+        <li>Numbers: 4,000,000 simulated steps per input; the closed form for the autoregressive input, \(\mathrm{Var}(h) = 1 + 2 \sum_{k \ge 1} (0.95\,a)^k = (1 + 0.95\,a)/(1 - 0.95\,a)\), holds for that autocorrelation sequence only; the 20-day moving average of A4 has the same lag-1 value and a different sequence.</li>
+      </ul>
+    </div>
+  </section>
+
+  </div>
+</div>
+
+<script src="submit-to-tutor.js" data-drafts="stateful-nets-s3-2026-12-13" data-comments="on"></script>
+<script>
+/* Four places hold back text that contains the answer to a box above it: the parts (the answer to review r039),
+   the blocks after A3 and after A5 (their answers) and the closing box (the answer to X1). Each carries data-hidden until its box
+   is submitted or the button beside it is pressed. */
+(function () {
+  function gate(q, blockId, waitId, buttonId, key) {
+    function show() {
+      var b = document.getElementById(blockId), w = document.getElementById(waitId);
+      if (b) { b.removeAttribute('data-hidden'); }
+      if (w) { w.hidden = true; }
+    }
+    try { if (localStorage.getItem(key) === '1') { show(); } } catch (e) {}
+    document.addEventListener('tutor-submitted', function (ev) {
+      if (ev.detail && ev.detail.q === q) { show(); try { localStorage.setItem(key, '1'); } catch (e) {} }
+    });
+    var btn = document.getElementById(buttonId);
+    if (btn) { btn.addEventListener('click', show); }
+  }
+  gate('r039', 'lesson', 'lesson-wait', 'lesson-show', 'stateful-nets-s3-r039-sent');
+  gate('A3', 'after-a3', 'after-a3-wait', 'after-a3-show', 'stateful-nets-s3-a3-sent');
+  gate('A5', 'after-a5', 'after-a5-wait', 'after-a5-show', 'stateful-nets-s3-a5-sent');
+  gate('X1', 'after-x1', 'after-x1-wait', 'after-x1-show', 'stateful-nets-s3-x1-sent');
+})();
+</script>
+</body>
+</html>

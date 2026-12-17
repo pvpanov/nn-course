@@ -1,6 +1,6 @@
 # stateful-nets: unified NN architectures, optimization & backtest integrity ledger
 
-Updated: 2026-12-06
+Updated: 2026-12-10
 Applies-from: 2026-12-07
 Theme: stage-1-recurrence
 Theme-started: 2026-11-14
@@ -14,7 +14,7 @@ Ordered by mathematical prerequisites (no `Pick-from` random draw). Each session
 
 | id | kind | every | last | n | line |
 | --- | --- | --- | --- | --- | --- |
-| `math-construct` | outcome | 1 | 2026-11-16 | 2 | Construct parameters/inputs or prove impossibility in exact math terms |
+| `math-construct` | outcome | 1 | 2026-12-10 | 3 | Construct parameters/inputs or prove impossibility in exact math terms |
 | `low-snr-failure` | outcome | 2 | 2026-11-16 | 1 | Diagnose where the mechanism breaks under low SNR, heavy tails, drift or universe shifts |
 | `pitfall-lab` | outcome | 2 | 2026-11-16 | 1 | Predict outcome before seeing a measured PyTorch/NumPy pitfall experiment |
 | `parity-ablation` | format | 4 | never | 0 | Ablation against simpler baseline or batched-vs-streaming parity check |
@@ -25,7 +25,7 @@ Ordered by mathematical prerequisites (no `Pick-from` random draw). Each session
 | --- | --- | --- | --- | --- | --- |
 | `m01-rnn-latch` | module | - | 2026-11-15 | 1 | Stage 1: Affine collapse, 1-unit tanh latch fixed point, BPTT Jacobian product |
 | `m02-jacobians-leaky` | module | - | 2026-11-16 | 1 | Stage 1: Spectral radius vs 2-norm, Pascanu bound gap, leaky units |
-| `m03-gates-lstm-gru` | module | - | never | 0 | Stage 1: Forget gates (Goodfellow 10.10), 1-gate GRU convex hull vs 2-gate LSTM cell |
+| `m03-gates-lstm-gru` | module | - | 2026-12-10 | 1 | Stage 1: Forget gates (Goodfellow 10.10), 1-gate GRU convex hull vs 2-gate LSTM cell |
 | `m04-lru-rglru` | module | - | never | 0 | Stage 1: State-free gates, LRU (2303.06349) to RG-LRU (2402.19427), root gate, sqrt(1-a^2) AR(1) trap, associative scan |
 | `m05-gru-session-memory` | module | - | never | 0 | Stage 1: Intraday GRU + overnight session carry, reset vs detach TBTT, instrument-keyed vs slot-keyed state |
 | `m06-rank-normal-mlp` | module | - | never | 0 | Stage 2: Rank-to-normal copula transform + plain snapshot MLP; dispersion & universe-shift loss (Lab: IC=1, MSE=13.5) |

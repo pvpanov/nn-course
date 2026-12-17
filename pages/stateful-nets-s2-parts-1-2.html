@@ -1,0 +1,221 @@
+<title>Stateful Nets Session 2: parts 1 and 2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- learn study page, stateful-nets session 2 (2026-11-15; parts 3 and 4 prepared 2026-11-16). Built from Goodfellow
+     ch. 10 (10.7, 10.9, 10.10) and Pascanu et al. 2013 (1.1, 2.1) plus the lab's measured numbers.
+     Figures: lab/make_s2_figures.py; numbers of parts 3 and 4: lab/s3_numbers.py. -->
+<style>
+/* Layout: one reading column of note boxes; each idea is followed by its ask box and its question. */
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1b2328; --muted: #5a6872; --line: #d8dfe3;
+  --accent: #0f6e78; --accent-soft: #e2f1f2;
+  --body: system-ui, sans-serif; --mono: Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
+.wrap { max-width: 68rem; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
+h3 { font-size: 1rem; }
+p, ol, ul { margin: 0; }
+a { color: var(--accent); }
+.eyebrow { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.src { color: var(--muted); font-size: 0.9rem; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.q { border-left: 3px solid var(--accent); }
+.q .kind, .ask .kind { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.ask .kind { color: var(--muted); }
+.eg { background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; }
+.part { display: flex; flex-direction: column; gap: 8px; }
+textarea { width: 100%; box-sizing: border-box; min-height: 5.5rem; resize: vertical; font: 15px/1.5 var(--body); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.ask textarea { min-height: 3.2rem; }
+textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font: 600 0.95rem var(--body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+.status { color: var(--muted); font-size: 0.9rem; }
+ul, ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 4px; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure > svg { display: block; max-width: 100%; height: auto; color: var(--fg); }
+figure svg text { font-family: var(--body); }
+figcaption { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.fig-axis { stroke: var(--fg); stroke-width: 1; fill: none; }
+.fig-grid { stroke: var(--line); stroke-width: 1; fill: none; }
+.fig-mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
+.fig-tick { fill: var(--muted); font-size: 11px; }
+.fig-val { fill: var(--fg); font-size: 12px; font-weight: 600; }
+.fig-lbl { fill: var(--fg); font-size: 12px; }
+.s-main { stroke: var(--fg); stroke-width: 2; fill: none; }
+.s-main-dot { fill: var(--fg); stroke: none; }
+.s-hl { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+.s-hl-dot { fill: var(--accent); stroke: none; }
+.s-ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+.s-ref-dot { fill: var(--muted); stroke: none; }
+.disc-w { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.disc-unit { fill: none; stroke: var(--muted); stroke-width: 1; }
+.disc-leak { fill: var(--accent); stroke: var(--accent); fill-opacity: 0.35; stroke-width: 1.5; }
+.fig-node { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5; }
+.flow { stroke: var(--fg); stroke-width: 1.5; fill: none; }
+.flow-hl { stroke: var(--accent); stroke-width: 4; fill: none; }
+.fig-head { fill: var(--fg); }
+.fig-head-hl { fill: var(--accent); }
+.tablewrap { overflow-x: auto; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+details.ref > summary { cursor: pointer; font: 500 0.75rem/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0; }
+.refbody { display: flex; flex-direction: column; gap: 28px; padding-top: 14px; }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+/* wide column (owner, 2026-12-10, f152): the column uses the window; on a wide window the column and the
+   comment rail to its right are centred together, so notes still fit beside the text */
+@media (min-width: 1100px) {
+  .wrap { max-width: min(68rem, calc(100vw - 400px));
+    margin-left: max(0px, calc((100vw - min(68rem, 100vw - 400px) - 384px) / 2)); margin-right: auto; }
+}
+figure svg, figure img, figure canvas { max-width: min(100%, 46rem); }
+.point { margin: 0; font-size: 0.86rem; color: var(--muted); }
+</style>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" defer></script>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <span class="eyebrow">Learning · Stateful nets · Session 2 · parts 1 and 2</span>
+    <h1>Why long memory is hard to train: the plain net and the leak</h1>
+    <p>Parts 1 and 2 of session 2, worked on 15 Nov, with Q1 and Q2 and their verdicts. Nothing here is open. The session continues with gates on <a href="stateful-nets-s2.html">parts 3 and 4</a>.</p>
+  </header>
+
+  <p class="src">Running case of parts 1 and 2: the lab's net with 32 tanh units, a random \(W\) of spectral radius 0.9, random inputs at scale 0.5, 100 steps. Every measured number in them is the median over 8 random seeds (8 different \(W\)), unless a range is given.</p>
+  <section>
+    <span class="eyebrow">Part 1</span>
+    <h2>What a 40-step-old state contributes to today's weight update</h2>
+    <p class="src">From Goodfellow, Bengio, Courville, <a href="https://www.deeplearningbook.org/contents/rnn.html">Deep Learning, section 10.7</a> (book pages 396–399) and Pascanu, Mikolov, Bengio 2013, <a href="https://arxiv.org/abs/1211.5063">sections 1.1 and 2.1</a>.</p>
+    <div class="box" data-explain="P1">
+      <h3>The quantity</h3>
+      <ul>
+        <li>Net: \(h_t = \tanh(W h_{t-1} + U x_t + b)\).</li>
+        <li>One step back: the Jacobian
+          \[ J_t = \frac{\partial h_t}{\partial h_{t-1}} = \mathrm{diag}(1 - h_t^2)\, W \]</li>
+        <li>\(k\) steps back: a product of \(k\) of them
+          \[ \frac{\partial h_T}{\partial h_{T-k}} = J_T\, J_{T-1} \cdots J_{T-k+1} \]</li>
+        <li>Take a loss \(E_T\) that depends on the last state \(h_T\) only, with the initial state \(h_0\) fixed. Its gradient with respect to \(W\) is a sum over lags, and the lag-\(k\) term carries that product:
+          \[ \frac{\partial E_T}{\partial W} = \sum_{k=0}^{T-1} \frac{\partial E_T}{\partial h_T}\; \frac{\partial h_T}{\partial h_{T-k}}\; \frac{\partial^{+} h_{T-k}}{\partial W} \]
+          \(\partial^{+}\) = the direct effect of \(W\) at one step, with the previous state \(h_{t-1}\) held fixed. Precisely:
+          \[ \frac{\partial^{+} h_{t,i}}{\partial W_{ij}} = (1 - h_{t,i}^2)\, h_{t-1,j}, \qquad \frac{\partial^{+} h_{t,m}}{\partial W_{ij}} = 0 \ \text{ for } m \ne i \]</li>
+        <li>Consequence: a cap on each term, in 2-norms with \(W\) written as one long vector:
+          \[ \|\text{lag-}k \text{ term}\|_2 \;\le\; \Big\| \frac{\partial E_T}{\partial h_T} \Big\|_2 \cdot \Big\| \frac{\partial h_T}{\partial h_{T-k}} \Big\|_2 \cdot \Big\| \frac{\partial^{+} h_{T-k}}{\partial W} \Big\|_2 \]
+          The last factor is at most \(\sqrt{32}\) at every lag: row \(i\) of \(\partial^{+} h_t / \partial W\) holds \((1 - h_{t,i}^2)\, h_{t-1}^{\top}\) in the columns of \(W_{i\cdot}\) and zeros elsewhere, so its 2-norm is \(\max_i (1 - h_{t,i}^2)\, \|h_{t-1}\|_2 \le \|h_{t-1}\|_2 \le \sqrt{32}\) (32 tanh outputs, each in \((-1, 1)\); the lab starts from \(h_0 = 0\)). Hence
+          \[ \|\text{lag-}k \text{ term}\|_2 \;\le\; \sqrt{32}\; \Big\| \frac{\partial E_T}{\partial h_T} \Big\|_2 \cdot \Big\| \frac{\partial h_T}{\partial h_{T-k}} \Big\|_2 \]
+          In this cap only \(\|\partial h_T / \partial h_{T-k}\|_2\) depends on the lag: \(10^{-7}\) at lag 40 against about 1 at lag 1. So the cap on the lag-40 term is about seven orders below the cap on the lag-1 term. This is a cap on the old terms; it does not say that the recent terms are large.</li>
+      </ul>
+      <h3>The book's picture: no tanh, symmetric \(W\)</h3>
+      <ul>
+        <li>\(h_t = W h_{t-1}\), \(W = Q \Lambda Q^{\top}\) with orthogonal \(Q\) (this needs a symmetric \(W\)):
+          \[ h_t = Q\, \Lambda^{t}\, Q^{\top} h_0 \]</li>
+        <li>Each eigen-component is multiplied by its eigenvalue per step: \(0.9^{40} \approx 0.015\).</li>
+      </ul>
+      <h3>What the lab's net does</h3>
+      <figure>
+        <!--FIG:decay-plain--><svg viewBox="0 0 520 292" role="img" aria-label="Norm of the k-step Jacobian product against lag, log scale: measured plain tanh net and the curve 0.9 to the power k"><line x1="58" y1="39.1" x2="442" y2="39.1" class="fig-grid"/><text x="50" y="43.1" text-anchor="end" class="fig-tick">1</text><line x1="58" y1="81.3" x2="442" y2="81.3" class="fig-grid"/><text x="50" y="85.3" text-anchor="end" class="fig-tick">10⁻²</text><line x1="58" y1="123.5" x2="442" y2="123.5" class="fig-grid"/><text x="50" y="127.5" text-anchor="end" class="fig-tick">10⁻⁴</text><line x1="58" y1="165.6" x2="442" y2="165.6" class="fig-grid"/><text x="50" y="169.6" text-anchor="end" class="fig-tick">10⁻⁶</text><line x1="58" y1="207.8" x2="442" y2="207.8" class="fig-grid"/><text x="50" y="211.8" text-anchor="end" class="fig-tick">10⁻⁸</text><line x1="58" y1="250.0" x2="442" y2="250.0" class="fig-grid"/><text x="50" y="254.0" text-anchor="end" class="fig-tick">10⁻¹⁰</text><text x="58.0" y="266" text-anchor="middle" class="fig-tick">0</text><text x="122.0" y="266" text-anchor="middle" class="fig-tick">10</text><text x="186.0" y="266" text-anchor="middle" class="fig-tick">20</text><text x="250.0" y="266" text-anchor="middle" class="fig-tick">30</text><text x="314.0" y="266" text-anchor="middle" class="fig-tick">40</text><text x="378.0" y="266" text-anchor="middle" class="fig-tick">50</text><text x="442.0" y="266" text-anchor="middle" class="fig-tick">60</text><line x1="58" y1="250" x2="442" y2="250" class="fig-axis"/><line x1="58" y1="18" x2="58" y2="250" class="fig-axis"/><line x1="314.0" y1="18" x2="314.0" y2="250" class="fig-mark"/><text x="250.0" y="284" text-anchor="middle" class="fig-tick">lag k (steps back)</text><path d="M64.4,36.8 L70.8,39.4 L77.2,41.9 L83.6,44.0 L90.0,48.2 L96.4,52.1 L102.8,55.6 L109.2,58.6 L115.6,62.0 L122.0,65.7 L128.4,69.7 L134.8,72.2 L141.2,75.1 L147.6,78.5 L154.0,81.1 L160.4,85.4 L166.8,89.7 L173.2,93.9 L179.6,97.8 L186.0,101.7 L192.4,106.0 L198.8,108.1 L205.2,111.3 L211.6,113.9 L218.0,117.7 L224.4,120.7 L230.8,123.4 L237.2,125.8 L243.6,129.4 L250.0,134.0 L256.4,137.1 L262.8,140.1 L269.2,145.3 L275.6,148.8 L282.0,153.9 L288.4,158.1 L294.8,161.5 L301.2,167.3 L307.6,173.2 L314.0,177.1 L320.4,180.4 L326.8,183.9 L333.2,186.8 L339.6,190.0 L346.0,194.8 L352.4,197.8 L358.8,201.1 L365.2,205.6 L371.6,208.1 L378.0,211.8 L384.4,214.8 L390.8,219.9 L397.2,224.1 L403.6,227.9 L410.0,230.3 L416.4,234.3 L422.8,237.4 L429.2,241.6 L435.6,245.2 L442.0,249.3" class="s-main"/><circle cx="314.0" cy="177.1" r="3.5" class="s-main-dot"/><text x="321.0" y="171.1" class="fig-val">2.9×10⁻⁷</text><line x1="72" y1="196" x2="100" y2="196" class="s-main"/><text x="106" y="200" class="fig-tick">measured, plain tanh net</text><path d="M64.4,40.1 L70.8,41.0 L77.2,42.0 L83.6,43.0 L90.0,43.9 L96.4,44.9 L102.8,45.8 L109.2,46.8 L115.6,47.8 L122.0,48.7 L128.4,49.7 L134.8,50.7 L141.2,51.6 L147.6,52.6 L154.0,53.6 L160.4,54.5 L166.8,55.5 L173.2,56.5 L179.6,57.4 L186.0,58.4 L192.4,59.4 L198.8,60.3 L205.2,61.3 L211.6,62.3 L218.0,63.2 L224.4,64.2 L230.8,65.1 L237.2,66.1 L243.6,67.1 L250.0,68.0 L256.4,69.0 L262.8,70.0 L269.2,70.9 L275.6,71.9 L282.0,72.9 L288.4,73.8 L294.8,74.8 L301.2,75.8 L307.6,76.7 L314.0,77.7 L320.4,78.7 L326.8,79.6 L333.2,80.6 L339.6,81.6 L346.0,82.5 L352.4,83.5 L358.8,84.4 L365.2,85.4 L371.6,86.4 L378.0,87.3 L384.4,88.3 L390.8,89.3 L397.2,90.2 L403.6,91.2 L410.0,92.2 L416.4,93.1 L422.8,94.1 L429.2,95.1 L435.6,96.0 L442.0,97.0" class="s-ref"/><circle cx="314.0" cy="77.7" r="3.5" class="s-ref-dot"/><text x="321.0" y="71.7" class="fig-val">0.015</text><line x1="72" y1="214" x2="100" y2="214" class="s-ref"/><text x="106" y="218" class="fig-tick">0.9^k: the eigenvalue picture</text></svg><!--/FIG:decay-plain-->
+        <figcaption>2-norm of \(\partial h_{100} / \partial h_{100-k}\), log scale. Solid: measured, plain tanh net. Dashed: \(0.9^k\). Dotted vertical line: lag 40.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Lag 1: 1.28, above 1</strong> although the spectral radius is 0.9. These are two different sizes of a matrix. Spectral radius = the largest eigenvalue modulus, the long-run growth rate of \(W^k\): \(\|W^k\|_2^{1/k} \to \rho(W)\) as \(k \to \infty\). 2-norm = the largest stretch of any vector in one step, equal to the largest singular value. Precisely:
+          \[ \rho(W) := \max_i |\lambda_i(W)|, \qquad \|W\|_2 := \max_{x \ne 0} \frac{\|W x\|_2}{\|x\|_2} = \sigma_{\max}(W) = \sqrt{\lambda_{\max}(W^{\top} W)} \]
+          Always \(\rho(W) \le \|W\|_2\), with equality when \(W\) is symmetric. Here \(\rho(W) = 0.9\) and \(\sigma_{\max}(W) \approx 1.5\). The lag-1 value is the norm of one Jacobian, \(\|J_{100}\|_2 = \|\mathrm{diag}(1 - h_{100}^2)\, W\|_2 \le \|W\|_2\): the tanh slopes take it from 1.5 down to 1.28. Same effect for powers: the eight lab matrices have 2-norm of \(W^5\) between 0.83 and 1.72.</li>
+        <li><strong>Long lags: 0.66 per step, faster than 0.9.</strong> A per-step factor on this page is the \(c\) in the fit \(\text{norm}(k) \approx A\, c^{k}\) (two fitted constants, amplitude \(A\) and factor \(c\)) to the median curve over lags 20 to 60 (the slope of the straight part of the log plot). Each step also multiplies by the tanh slopes \(1 - h_t^2 \le 1\); their mean along the path is 0.76. Rule of thumb, not a bound: \(0.9 \times 0.76 \approx 0.68\).</li>
+        <li><strong>Lag 40: \(2.9 \times 10^{-7}\)</strong> against 0.015 from the eigenvalue picture.</li>
+      </ul>
+      <h3>What holds for any inputs: a bound (Pascanu, section 2.1)</h3>
+      <ul>
+        <li>Why a bound: the curve above is one experiment: one family of random \(W\) at one input scale, and the eigenvalue picture has just failed twice (non-symmetric \(W\), tanh slopes). A norm inequality survives both: \(\|AB\|_2 \le \|A\|_2\,\|B\|_2\) for any matrices, and the tanh slope never exceeds 1.</li>
+        <li>It answers: for which \(W\) do long-lag terms vanish whatever the inputs are?</li>
+        <li>\(\gamma\) = the largest slope the nonlinearity \(\phi\) can have at any input. Precisely:
+          \[ \gamma := \sup_{z \in \mathbb{R}} |\phi'(z)| \]
+          tanh: \(\tanh'(z) = 1 - \tanh^2(z) \le 1\), reached at \(z = 0\), so \(\gamma = 1\). Logistic sigmoid \(\sigma(z) := 1 / (1 + e^{-z})\): \(\sigma'(z) = \sigma(z)(1 - \sigma(z))\), and \(s(1 - s) \le 1/4\) for \(0 &lt; s &lt; 1\) (maximum at \(s = 1/2\), which is \(z = 0\)), so \(\gamma = 1/4\).</li>
+        <li>Where \(\gamma\) enters. Unit \(i\) computes \(h_{t,i} = \tanh(z_{t,i})\) with \(z_t = W h_{t-1} + U x_t + b\). Chain rule, entry by entry and then as a matrix:
+          \[ \frac{\partial h_{t,i}}{\partial h_{t-1,j}} = \tanh'(z_{t,i})\, W_{ij} \]
+          \[ \Rightarrow\quad J_t = D_t\, W, \quad D_t = \mathrm{diag}\big(\tanh'(z_{t,1}), \dots, \tanh'(z_{t,n})\big) \]
+          \(D_t\) is the \(\mathrm{diag}(1 - h_t^2)\) from the top of this part, since \(\tanh'(z_{t,i}) = 1 - h_{t,i}^2\). The 2-norm of a diagonal matrix is its largest entry in absolute value, because \(\|D x\|_2^2 = \sum_i d_i^2 x_i^2 \le \max_i d_i^2\, \|x\|_2^2\). So \(\|D_t\|_2 \le \gamma\) and \(\|J_t\|_2 \le \|D_t\|_2\, \|W\|_2 \le \gamma\, \sigma_{\max}(W)\).
+          \[ \|J_t\|_2 \le \sigma_{\max}(W)\,\gamma \quad\Rightarrow\quad \Big\| \frac{\partial h_T}{\partial h_{T-k}} \Big\|_2 \le \big(\sigma_{\max}(W)\,\gamma\big)^{k} \]</li>
+        <li>\(\sigma_{\max}(W)\,\gamma &lt; 1\) guarantees that long-lag terms vanish. It is sufficient, not necessary. Read the other way: the product can grow only if \(\sigma_{\max}(W)\,\gamma &gt; 1\).</li>
+        <li>Source note: the paper states the condition with the largest eigenvalue; its proof bounds a norm, so it needs \(\sigma_{\max}\).</li>
+      </ul>
+    </div>
+    <div class="box q">
+      <span class="kind">Q1 · Explain a gap · Done on 15 Nov</span>
+      <div class="part">
+        <p>The lab's net: tanh units, so the largest possible slope is \(\gamma = 1\); \(\sigma_{\max}(W) \approx 1.5\), spectral radius 0.9. The bound gives \(1.5^{40} \approx 10^{7}\) for the 40-step product. The measured norm is \(2.9 \times 10^{-7}\).</p>
+        <p>Why is the bound more than 13 orders of magnitude above the measurement? One or two lines.</p>
+        <textarea data-q="Q1" id="q1" aria-label="Answer to Q1"></textarea>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">Part 2</span>
+    <h2>A unit that keeps most of itself: the leaky unit</h2>
+    <p class="src">From <a href="https://www.deeplearningbook.org/contents/rnn.html">Deep Learning, section 10.9</a> (book pages 402–403).</p>
+    <div class="box" data-explain="P2">
+      <h3>The idea in one unit</h3>
+      <ul>
+        <li>Running average of a signal \(v\):
+          \[ \mu_t = \alpha\, \mu_{t-1} + (1 - \alpha)\, v_t \qquad\Rightarrow\qquad \frac{\partial \mu_t}{\partial \mu_{t-40}} = \alpha^{40} \]</li>
+        <li>\(\alpha = 0.9\): 0.015. \(\alpha = 0.99\): 0.67. A linear self-connection with weight near 1 is a path along which the product of derivatives stays near 1.</li>
+      </ul>
+      <h3>The same in the net</h3>
+      <ul>
+        <li>Leaky net:
+          \[ h_t = \alpha\, h_{t-1} + (1 - \alpha) \tanh(W h_{t-1} + U x_t + b) \]
+          \[ J_t = \alpha I + (1 - \alpha)\, \mathrm{diag}(\tanh')\, W \]</li>
+        <li>The term \(\alpha I\): a fraction \(\alpha\) of every unit's previous value passes through untouched by \(W\) and by the tanh.</li>
+        <li>Without the tanh, \(J = \alpha I + (1 - \alpha) W\). If \(W v = \lambda v\), then \(J v = (\alpha + (1 - \alpha)\lambda)\, v\): same eigenvectors, and the eigenvalue \(\lambda\) becomes \(\alpha + (1 - \alpha)\lambda\). Its modulus lies between \(\alpha - (1 - \alpha)|\lambda|\) and \(\alpha + (1 - \alpha)|\lambda|\). For \(\alpha = 0.9\) and \(|\lambda| \le 0.9\): between 0.81 and 0.99.</li>
+      </ul>
+      <figure>
+        <svg viewBox="0 0 420 250" role="img" aria-label="Complex plane: the unit circle, the disc of radius 0.9 holding the eigenvalues of W, and the small disc of centre 0.9 and radius 0.09 they are mapped to by the leak">
+          <line x1="20" y1="125" x2="290" y2="125" class="fig-grid"/>
+          <line x1="140" y1="12" x2="140" y2="238" class="fig-grid"/>
+          <circle cx="140" cy="125" r="100" class="disc-unit"/>
+          <circle cx="140" cy="125" r="90" class="disc-w"/>
+          <circle cx="230" cy="125" r="9" class="disc-leak"/>
+          <text x="140" y="142" text-anchor="middle" class="fig-tick">0</text>
+          <text x="246" y="142" class="fig-tick">1</text>
+          <line x1="300" y1="40" x2="326" y2="40" class="disc-unit"/><text x="332" y="44" class="fig-tick">unit circle</text>
+          <line x1="300" y1="62" x2="326" y2="62" class="disc-w"/><text x="332" y="66" class="fig-tick">disc |λ| ≤ 0.9</text>
+          <circle cx="313" cy="84" r="6" class="disc-leak"/><text x="332" y="88" class="fig-tick">0.9 + 0.1 λ</text>
+        </svg>
+        <figcaption>All eigenvalues of \(W\) lie in the disc of radius 0.9 (dashed). The leak maps that whole disc into the small disc of centre 0.9 and radius 0.09: every eigenvalue lands next to 1.</figcaption>
+      </figure>
+      <h3>Measured: same \(W\), inputs and seeds, \(\alpha = 0.9\)</h3>
+      <figure>
+        <!--FIG:decay-leaky--><svg viewBox="0 0 520 292" role="img" aria-label="Norm of the k-step Jacobian product against lag, log scale: leaky net, plain net and the curve 0.9 to the power k"><line x1="58" y1="39.1" x2="442" y2="39.1" class="fig-grid"/><text x="50" y="43.1" text-anchor="end" class="fig-tick">1</text><line x1="58" y1="81.3" x2="442" y2="81.3" class="fig-grid"/><text x="50" y="85.3" text-anchor="end" class="fig-tick">10⁻²</text><line x1="58" y1="123.5" x2="442" y2="123.5" class="fig-grid"/><text x="50" y="127.5" text-anchor="end" class="fig-tick">10⁻⁴</text><line x1="58" y1="165.6" x2="442" y2="165.6" class="fig-grid"/><text x="50" y="169.6" text-anchor="end" class="fig-tick">10⁻⁶</text><line x1="58" y1="207.8" x2="442" y2="207.8" class="fig-grid"/><text x="50" y="211.8" text-anchor="end" class="fig-tick">10⁻⁸</text><line x1="58" y1="250.0" x2="442" y2="250.0" class="fig-grid"/><text x="50" y="254.0" text-anchor="end" class="fig-tick">10⁻¹⁰</text><text x="58.0" y="266" text-anchor="middle" class="fig-tick">0</text><text x="122.0" y="266" text-anchor="middle" class="fig-tick">10</text><text x="186.0" y="266" text-anchor="middle" class="fig-tick">20</text><text x="250.0" y="266" text-anchor="middle" class="fig-tick">30</text><text x="314.0" y="266" text-anchor="middle" class="fig-tick">40</text><text x="378.0" y="266" text-anchor="middle" class="fig-tick">50</text><text x="442.0" y="266" text-anchor="middle" class="fig-tick">60</text><line x1="58" y1="250" x2="442" y2="250" class="fig-axis"/><line x1="58" y1="18" x2="58" y2="250" class="fig-axis"/><line x1="314.0" y1="18" x2="314.0" y2="250" class="fig-mark"/><text x="250.0" y="284" text-anchor="middle" class="fig-tick">lag k (steps back)</text><path d="M64.4,39.2 L70.8,39.2 L77.2,39.3 L83.6,39.4 L90.0,39.6 L96.4,39.7 L102.8,39.8 L109.2,39.9 L115.6,40.1 L122.0,40.2 L128.4,40.3 L134.8,40.4 L141.2,40.5 L147.6,40.7 L154.0,40.7 L160.4,40.8 L166.8,41.1 L173.2,41.3 L179.6,41.5 L186.0,41.7 L192.4,41.9 L198.8,42.1 L205.2,42.2 L211.6,42.5 L218.0,42.7 L224.4,42.9 L230.8,43.1 L237.2,43.2 L243.6,43.5 L250.0,43.6 L256.4,43.9 L262.8,44.2 L269.2,44.4 L275.6,44.6 L282.0,44.9 L288.4,45.1 L294.8,45.4 L301.2,45.7 L307.6,46.0 L314.0,46.3 L320.4,46.5 L326.8,46.8 L333.2,47.0 L339.6,47.3 L346.0,47.6 L352.4,47.8 L358.8,48.1 L365.2,48.3 L371.6,48.6 L378.0,48.9 L384.4,49.1 L390.8,49.4 L397.2,49.7 L403.6,49.9 L410.0,50.2 L416.4,50.5 L422.8,50.7 L429.2,51.0 L435.6,51.3 L442.0,51.6" class="s-hl"/><circle cx="314.0" cy="46.3" r="3.5" class="s-hl-dot"/><text x="321.0" y="40.3" class="fig-val">0.46</text><line x1="72" y1="196" x2="100" y2="196" class="s-hl"/><text x="106" y="200" class="fig-tick">measured, leaky net (alpha 0.9)</text><path d="M64.4,36.8 L70.8,39.4 L77.2,41.9 L83.6,44.0 L90.0,48.2 L96.4,52.1 L102.8,55.6 L109.2,58.6 L115.6,62.0 L122.0,65.7 L128.4,69.7 L134.8,72.2 L141.2,75.1 L147.6,78.5 L154.0,81.1 L160.4,85.4 L166.8,89.7 L173.2,93.9 L179.6,97.8 L186.0,101.7 L192.4,106.0 L198.8,108.1 L205.2,111.3 L211.6,113.9 L218.0,117.7 L224.4,120.7 L230.8,123.4 L237.2,125.8 L243.6,129.4 L250.0,134.0 L256.4,137.1 L262.8,140.1 L269.2,145.3 L275.6,148.8 L282.0,153.9 L288.4,158.1 L294.8,161.5 L301.2,167.3 L307.6,173.2 L314.0,177.1 L320.4,180.4 L326.8,183.9 L333.2,186.8 L339.6,190.0 L346.0,194.8 L352.4,197.8 L358.8,201.1 L365.2,205.6 L371.6,208.1 L378.0,211.8 L384.4,214.8 L390.8,219.9 L397.2,224.1 L403.6,227.9 L410.0,230.3 L416.4,234.3 L422.8,237.4 L429.2,241.6 L435.6,245.2 L442.0,249.3" class="s-main"/><circle cx="314.0" cy="177.1" r="3.5" class="s-main-dot"/><text x="321.0" y="171.1" class="fig-val">2.9×10⁻⁷</text><line x1="72" y1="214" x2="100" y2="214" class="s-main"/><text x="106" y="218" class="fig-tick">measured, plain tanh net</text><path d="M64.4,40.1 L70.8,41.0 L77.2,42.0 L83.6,43.0 L90.0,43.9 L96.4,44.9 L102.8,45.8 L109.2,46.8 L115.6,47.8 L122.0,48.7 L128.4,49.7 L134.8,50.7 L141.2,51.6 L147.6,52.6 L154.0,53.6 L160.4,54.5 L166.8,55.5 L173.2,56.5 L179.6,57.4 L186.0,58.4 L192.4,59.4 L198.8,60.3 L205.2,61.3 L211.6,62.3 L218.0,63.2 L224.4,64.2 L230.8,65.1 L237.2,66.1 L243.6,67.1 L250.0,68.0 L256.4,69.0 L262.8,70.0 L269.2,70.9 L275.6,71.9 L282.0,72.9 L288.4,73.8 L294.8,74.8 L301.2,75.8 L307.6,76.7 L314.0,77.7 L320.4,78.7 L326.8,79.6 L333.2,80.6 L339.6,81.6 L346.0,82.5 L352.4,83.5 L358.8,84.4 L365.2,85.4 L371.6,86.4 L378.0,87.3 L384.4,88.3 L390.8,89.3 L397.2,90.2 L403.6,91.2 L410.0,92.2 L416.4,93.1 L422.8,94.1 L429.2,95.1 L435.6,96.0 L442.0,97.0" class="s-ref"/><circle cx="314.0" cy="77.7" r="3.5" class="s-ref-dot"/><text x="321.0" y="71.7" class="fig-val">0.015</text><line x1="72" y1="232" x2="100" y2="232" class="s-ref"/><text x="106" y="236" class="fig-tick">0.9^k: the self-loop alone</text></svg><!--/FIG:decay-leaky-->
+        <figcaption>Same axes as in part 1. The leaky net holds 0.46 at lag 40; the plain net holds \(2.9 \times 10^{-7}\).</figcaption>
+      </figure>
+      <ul>
+        <li>Leaky net: 0.973 per step (fitted over lags 20 to 60 as in part 1; the early lags decay more slowly, which is why \(0.973^{40} = 0.33\) is below the measured 0.46). Rule of thumb: \(0.9 + 0.1 \times 0.9 \times 0.82 \approx 0.974\) (0.82 = mean tanh slope in this run).</li>
+        <li>It sits above the self-loop alone (\(0.9^{40} = 0.015\)): the tanh branch feeds the state back as well.</li>
+        <li>Related, section 10.9.1: skip connections through time. Intuition: besides the usual input from step \(t-1\), the units also receive the state from \(d\) steps earlier directly, so going back \(k\) steps (\(k\) a multiple of \(d\)) takes \(k/d\) hops in place of \(k\). Precisely:
+          \[ h_t = \tanh(W h_{t-1} + W_d\, h_{t-d} + U x_t + b) \]
+          \(\partial h_T / \partial h_{T-k}\) is a sum over all paths from step \(T-k\) to step \(T\). The path that uses only the \(d\)-step links contributes a product of \(k/d\) factors \(\mathrm{diag}(\tanh')\, W_d\) in place of \(k\) factors \(\mathrm{diag}(\tanh')\, W\). If one hop shrinks a path's contribution by a factor \(c\): \(c^{k/d}\) in place of \(c^{k}\). Arithmetic illustration, not a lab run: \(c = 0.66\), \(d = 5\), \(k = 40\) gives \(0.66^{8} \approx 0.04\) against \(0.66^{40} \approx 6 \times 10^{-8}\).</li>
+        <li>Cost: \(\alpha\) is a constant, so the fraction of the old state that is kept, and with it the term \(\alpha I\) in \(J_t\), is the same at every step whatever arrives. The tanh branch still reacts to the input; the keep fraction cannot.</li>
+      </ul>
+    </div>
+    <div class="box q">
+      <span class="kind">Q2 · Prediction · Done on 15 Nov</span>
+      <div class="part">
+        <p>Same net, same \(W\), inputs and seeds (32 tanh units, spectral radius 0.9, input scale 0.5), with leak \(\alpha = 0.5\):</p>
+        \[ h_t = 0.5\, h_{t-1} + 0.5 \tanh(W h_{t-1} + U x_t + b) \]
+        <p>Known: plain net \(2.9 \times 10^{-7}\), \(\alpha = 0.9\) gives 0.46. Predict the 2-norm of \(\partial h_{100} / \partial h_{60}\) (median over the 8 seeds) to an order of magnitude, with your one-line reason.</p>
+        <textarea data-q="Q2" id="q2" aria-label="Prediction for Q2"></textarea>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="submit-to-tutor.js" data-drafts="stateful-nets-s2-2026-11-15" data-comments="on"></script>
